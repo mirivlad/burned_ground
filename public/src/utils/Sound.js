@@ -8,6 +8,7 @@ class Sound {
     this.ctx = null;
     this.master = null;
     this.noiseBuffer = null;
+    this.nextTurretAt = 0;
   }
 
   unlock() {
@@ -96,16 +97,62 @@ class Sound {
     this.noise({ duration: 0.35, filterType: 'highpass', freq: 3000, freqEnd: 6000, gain: 0.25 });
   }
 
-  explosion(radius) {
+  explosion(radius, profile = 'blast') {
     const r = Math.max(radius || 15, 10);
+    const styles = {
+      light: { noise: 0.42, tone: 110, gain: 0.45 },
+      blast: { noise: 0.58, tone: 90, gain: 0.55 },
+      heavy: { noise: 0.76, tone: 72, gain: 0.68 },
+      nuclear: { noise: 1.05, tone: 50, gain: 0.78 },
+      apocalypse: { noise: 1.25, tone: 35, gain: 0.9 },
+      roller: { noise: 0.55, tone: 120, gain: 0.48 },
+      cluster: { noise: 0.38, tone: 150, gain: 0.35 },
+      napalm: { noise: 0.72, tone: 130, gain: 0.5 },
+      digger: { noise: 0.46, tone: 100, gain: 0.42 },
+      riot: { noise: 0.65, tone: 80, gain: 0.5 },
+      dirt: { noise: 0.5, tone: 65, gain: 0.38 },
+      tracer: { noise: 0.2, tone: 250, gain: 0.18 }
+    };
+    const style = styles[profile] || styles.blast;
     this.noise({
-      duration: Math.min(0.4 + r / 100, 1.4),
+      duration: Math.min(style.noise + r / 140, 1.5),
       filterType: 'lowpass',
-      freq: 900,
+      freq: profile === 'napalm' ? 1400 : 900,
       freqEnd: 60,
-      gain: Math.min(0.6 + r / 120, 1.2)
+      gain: Math.min(style.gain + r / 180, 1.1)
     });
-    this.tone({ freq: 90, freqEnd: 30, duration: 0.5 + r / 200, type: 'sine', gain: 0.5 });
+    this.tone({
+      freq: style.tone,
+      freqEnd: Math.max(25, style.tone * 0.28),
+      duration: Math.min(0.45 + r / 180, 1.4),
+      type: profile === 'napalm' ? 'sawtooth' : 'sine',
+      gain: Math.min(style.gain, 0.72)
+    });
+
+    if (profile === 'cluster' || profile === 'napalm') {
+      setTimeout(() => this.noise({
+        duration: profile === 'napalm' ? 0.3 : 0.12,
+        filterType: 'bandpass',
+        freq: profile === 'napalm' ? 1800 : 1300,
+        freqEnd: 500,
+        gain: profile === 'napalm' ? 0.18 : 0.1
+      }), profile === 'napalm' ? 180 : 90);
+    }
+  }
+
+  turret(delta = 1) {
+    if (!this.ready()) return;
+    const now = this.ctx.currentTime;
+    if (now < this.nextTurretAt) return;
+    this.nextTurretAt = now + 0.055;
+    const step = Math.max(1, Math.min(Math.abs(delta), 10));
+    this.tone({
+      freq: 140 + step * 12,
+      freqEnd: 95,
+      duration: 0.05,
+      type: 'square',
+      gain: 0.08 + step * 0.006
+    });
   }
 
   fall(distance) {

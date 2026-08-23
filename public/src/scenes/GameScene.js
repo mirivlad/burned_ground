@@ -196,8 +196,7 @@ class GameScene extends Phaser.Scene {
   animatePoints(points, stepMs, colorNum, radius = 3, options = {}) {
     if (!points || points.length < 2) return null;
 
-    const dot = this.add.circle(points[0].x, points[0].y, radius, colorNum);
-    dot.setDepth(DEPTH.effects);
+    const dot = this.createProjectile(points[0].x, points[0].y, colorNum, radius, options.presentation?.projectile);
     const shot = {
       points,
       stepMs,
@@ -212,6 +211,64 @@ class GameScene extends Phaser.Scene {
 
     this.activeShots.push(shot);
     return shot;
+  }
+
+  createProjectile(x, y, color, radius, profile = 'missile') {
+    const projectile = this.add.graphics();
+    projectile.setPosition(x, y);
+    projectile.setDepth(DEPTH.effects);
+
+    const r = Math.max(2, radius);
+    projectile.fillStyle(color, 1);
+    projectile.lineStyle(1, 0xffffff, 0.7);
+
+    if (profile === 'rocket' || profile === 'heavy_rocket' || profile === 'missile') {
+      const length = profile === 'heavy_rocket' ? r * 4 : r * 3;
+      projectile.fillTriangle(length / 2, 0, -length / 2, -r, -length / 2, r);
+      projectile.lineBetween(-length / 2, 0, -length / 2 - r, 0);
+    } else if (profile === 'nuclear') {
+      projectile.fillCircle(0, 0, r * 1.45);
+      projectile.lineStyle(2, 0xffffcc, 0.9);
+      projectile.strokeCircle(0, 0, r * 2.1);
+    } else if (profile === 'roller') {
+      projectile.fillCircle(0, 0, r * 1.25);
+      projectile.lineStyle(2, 0x1b3b2b, 0.9);
+      projectile.beginPath();
+      projectile.moveTo(-r, -r);
+      projectile.lineTo(r, r);
+      projectile.moveTo(-r, r);
+      projectile.lineTo(r, -r);
+      projectile.strokePath();
+    } else if (profile === 'cluster' || profile === 'mirv') {
+      projectile.fillCircle(-r, -r * 0.55, r * 0.75);
+      projectile.fillCircle(r, -r * 0.55, r * 0.75);
+      projectile.fillCircle(0, r * 0.7, r * 0.75);
+    } else if (profile === 'flame') {
+      projectile.fillStyle(0xffdd44, 1);
+      projectile.fillCircle(0, 0, r * 1.2);
+      projectile.fillStyle(color, 0.85);
+      projectile.fillCircle(-r * 0.65, r * 0.55, r);
+    } else if (profile === 'drill') {
+      projectile.fillTriangle(r * 2, 0, -r * 1.5, -r, -r * 1.5, r);
+      projectile.lineStyle(1, 0xffffff, 0.8);
+      projectile.lineBetween(-r, -r, r, r);
+    } else if (profile === 'dirt') {
+      projectile.fillCircle(-r * 0.6, 0, r);
+      projectile.fillCircle(r * 0.65, r * 0.2, r * 0.85);
+    } else if (profile === 'tracer') {
+      projectile.fillStyle(0xffffff, 1);
+      projectile.fillCircle(0, 0, r);
+      projectile.lineStyle(2, color, 0.9);
+      projectile.strokeCircle(0, 0, r * 2.4);
+    } else if (profile === 'hopper') {
+      projectile.fillCircle(0, 0, r);
+      projectile.lineStyle(2, 0xffffff, 0.8);
+      projectile.strokeCircle(0, 0, r * 1.7);
+    } else {
+      projectile.fillCircle(0, 0, r);
+    }
+
+    return projectile;
   }
 
   /** Полилиния от сервера приходит плоским массивом [x,y,x,y,...] */
@@ -250,6 +307,11 @@ class GameScene extends Phaser.Scene {
 
       shot.lastIdx = idx;
       shot.dot.setPosition(shot.points[idx].x, shot.points[idx].y);
+      const next = shot.points[Math.min(last, idx + 1)];
+      const current = shot.points[idx];
+      if (next !== current && shot.dot.setRotation) {
+        shot.dot.setRotation(Math.atan2(next.y - current.y, next.x - current.x));
+      }
 
       if (idx >= last) {
         if (shot.trailMode === 'smoke' && shot.trail) {
@@ -314,31 +376,31 @@ class GameScene extends Phaser.Scene {
       this.projectileImpactAt = this.time.now + mainDoneMs;
 
       if (special.type === 'mirv') {
-        this.animatePolyline(special.main, flightStep, colorNum);
+        this.animatePolyline(special.main, flightStep, colorNum, 3, { presentation: weapon.presentation });
 
         this.time.delayedCall(mainDoneMs + 50, () => {
           // Распад: три боеголовки
           for (const w of special.warheads) {
-            this.animatePolyline(w, mainMs, colorNum, 2);
+            this.animatePolyline(w, mainMs, colorNum, 2, { presentation: weapon.presentation });
           }
         });
       } else if (special.type === 'roller') {
-        this.animatePolyline(special.main, flightStep, colorNum);
+        this.animatePolyline(special.main, flightStep, colorNum, 3, { presentation: weapon.presentation });
 
         this.time.delayedCall(mainDoneMs + 100, () => {
           this.waitForSpecialPath('path', (path) => {
             // Шар катится по склону
-            this.animatePolyline(path, mainMs, colorNum, 4);
+            this.animatePolyline(path, mainMs, colorNum, 4, { presentation: weapon.presentation });
           });
         });
       } else if (special.type === 'napalm') {
-        this.animatePolyline(special.main, flightStep, colorNum);
+        this.animatePolyline(special.main, flightStep, colorNum, 3, { presentation: weapon.presentation });
 
         this.time.delayedCall(mainDoneMs + 100, () => {
           this.waitForSpecialPath('flows', (flows) => {
             for (const flow of flows) {
               // Огненные точки стекают по склону
-              this.animatePolyline(flow, mainMs * 2, 0xff5522, 3);
+              this.animatePolyline(flow, mainMs * 2, 0xff5522, 3, { presentation: weapon.presentation });
             }
           });
         });
@@ -358,8 +420,8 @@ class GameScene extends Phaser.Scene {
 
     if (isSmoke) { this.aimTrail = this.add.graphics(); this.aimTrail.setDepth(DEPTH.effects); }
 
-    const trail = isSmoke ? this.aimTrail : this.add.graphics();
-    trail.setDepth(DEPTH.effects);
+    const trail = isSmoke ? this.aimTrail : null;
+    if (trail) trail.setDepth(DEPTH.effects);
 
     // Длительность берем из события сервера: он же по ней отсчитывает момент
     // попадания. Локальная траектория может отличаться на точку-другую, если
@@ -372,7 +434,8 @@ class GameScene extends Phaser.Scene {
 
     const shot = this.animatePoints(trajectory, stepMs, colorNum, 3, {
       trail,
-      trailMode: isSmoke ? 'smoke' : 'thin'
+      trailMode: isSmoke ? 'smoke' : null,
+      presentation: weapon.presentation
     });
 
     // Момент прилета: до него взрыв не показываем, даже если событие уже пришло
@@ -395,8 +458,18 @@ class GameScene extends Phaser.Scene {
     this.projectileImpactAt = 0;
     const { x, y, radius, weaponId, damages } = data;
     const weapon = window.WEAPONS[weaponId] || {};
+    const presentation = weapon.presentation || {};
+    const profile = presentation.explosion || 'blast';
+    const effectMs = presentation.effectMs || 1900;
     const isDirt = weapon.effect === 'add_earth';
     const r = Math.max(radius, 10);
+
+    if (profile === 'tracer') {
+      const puff = this.add.circle(x, y, 2, 0xdddddd, 0.7);
+      puff.setDepth(DEPTH.effects);
+      this.tweens.add({ targets: puff, radius: 12, alpha: 0, duration: 700, onComplete: () => puff.destroy() });
+      return;
+    }
 
     if (isDirt) {
       // Холм земли: коричневое пятно + комья
@@ -406,20 +479,35 @@ class GameScene extends Phaser.Scene {
         targets: blob,
         radius: r,
         alpha: 0,
-        duration: 700,
+        duration: effectMs,
         ease: 'Power1',
         onComplete: () => blob.destroy()
       });
-      this.spawnDebris(x, y, r, 0x8b5a2b, 10);
+      this.spawnDebris(x, y, r, 0x8b5a2b, 14, effectMs);
+      this.spawnSmoke(x, y, r, effectMs, 0x7a5a38, 5);
+      window.sound.explosion(radius, presentation.sound);
       return;
     }
 
-    // Классический взрыв: расширяющиеся кольца белый -> жёлтый -> оранжевый
-    const rings = [
-      { color: 0xffffff, delay: 0, size: r },
-      { color: 0xffe95c, delay: 90, size: r * 0.85 },
-      { color: 0xff7a2a, delay: 180, size: r * 0.7 }
-    ];
+    const styles = {
+      light: { colors: [0xffffff, 0xffe95c, 0xff7a2a], debris: 8, smoke: 5, shake: 0 },
+      blast: { colors: [0xffffff, 0xffe95c, 0xff7a2a], debris: 12, smoke: 7, shake: 1 },
+      heavy: { colors: [0xffffcc, 0xffc13b, 0xff5522], debris: 18, smoke: 9, shake: 1 },
+      nuclear: { colors: [0xffffff, 0xffff77, 0xff6622], debris: 22, smoke: 12, shake: 1.5 },
+      apocalypse: { colors: [0xffffff, 0xffdd44, 0xff3355], debris: 28, smoke: 16, shake: 2 },
+      roller: { colors: [0xd6bd81, 0xffb347, 0x795a36], debris: 18, smoke: 6, shake: 1 },
+      cluster: { colors: [0xffffff, 0xff77ff, 0xffa640], debris: 9, smoke: 4, shake: 0.6 },
+      napalm: { colors: [0xffff55, 0xff6622, 0xaa2200], debris: 6, smoke: 12, shake: 0.8 },
+      digger: { colors: [0xffe95c, 0xc8a165, 0x6f4520], debris: 20, smoke: 6, shake: 0.7 },
+      riot: { colors: [0xffffff, 0xd9d9d9, 0x777777], debris: 16, smoke: 10, shake: 1 },
+      default: { colors: [0xffffff, 0xffe95c, 0xff7a2a], debris: 12, smoke: 7, shake: 1 }
+    };
+    const style = styles[profile] || styles.default;
+    const rings = style.colors.map((color, index) => ({
+      color,
+      delay: index * 110,
+      size: r * (1 - index * 0.13)
+    }));
 
     rings.forEach(({ color, delay, size }) => {
       const ring = this.add.circle(x, y, 4, color);
@@ -431,7 +519,7 @@ class GameScene extends Phaser.Scene {
           targets: ring,
           radius: size,
           alpha: 0,
-          duration: 420 + size * 2,
+          duration: Math.max(520, effectMs - delay),
           ease: 'Quad.easeOut',
           onComplete: () => ring.destroy()
         });
@@ -445,17 +533,17 @@ class GameScene extends Phaser.Scene {
       targets: core,
       radius: r * 0.5,
       alpha: 0,
-      duration: 300,
+      duration: Math.min(700, effectMs * 0.45),
       onComplete: () => core.destroy()
     });
 
     // Комья земли и дым
-    this.spawnDebris(x, y, r, 0xa68b5b, 12);
-    this.spawnSmoke(x, y, r);
+    this.spawnDebris(x, y, r, profile === 'napalm' ? 0xff6622 : 0xa68b5b, style.debris, effectMs);
+    this.spawnSmoke(x, y, r, effectMs, profile === 'napalm' ? 0x773311 : 0x555555, style.smoke);
 
     // Тряска камеры на крупных взрывах
-    if (r >= 30) {
-      this.cameras.main.shake(250 + r * 2, Math.min(0.004 + r * 0.00012, 0.015));
+    if (style.shake && r >= 20) {
+      this.cameras.main.shake(180 + r * 2, Math.min((0.003 + r * 0.0001) * style.shake, 0.018));
     }
 
     // Цифры урона
@@ -466,10 +554,10 @@ class GameScene extends Phaser.Scene {
       }
     });
 
-    window.sound.explosion(radius);
+    window.sound.explosion(radius, presentation.sound);
   }
 
-  spawnDebris(x, y, r, color, count) {
+  spawnDebris(x, y, r, color, count, effectMs = 1200) {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const dist = r * (0.3 + Math.random() * 0.8);
@@ -482,25 +570,25 @@ class GameScene extends Phaser.Scene {
         y: py + 40 + Math.random() * 50,
         x: px + (Math.random() - 0.5) * 40,
         alpha: 0,
-        duration: 700 + Math.random() * 700,
+        duration: Math.max(700, effectMs * (0.55 + Math.random() * 0.25)),
         ease: 'Quad.easeIn',
         onComplete: () => chunk.destroy()
       });
     }
   }
 
-  spawnSmoke(x, y, r) {
-    for (let i = 0; i < 7; i++) {
+  spawnSmoke(x, y, r, effectMs = 1400, color = 0x555555, count = 7) {
+    for (let i = 0; i < count; i++) {
       const px = x + (Math.random() - 0.5) * r;
       const py = y + (Math.random() - 0.5) * r * 0.6;
-      const puff = this.add.circle(px, py, 3 + Math.random() * 4, 0x555555);
+      const puff = this.add.circle(px, py, 3 + Math.random() * 4, color);
       puff.setDepth(DEPTH.effects);
       this.tweens.add({
         targets: puff,
         y: py - 25 - Math.random() * 35,
         radius: puff.radius + 6,
         alpha: 0,
-        duration: 900 + Math.random() * 700,
+        duration: Math.max(900, effectMs * (0.65 + Math.random() * 0.25)),
         onComplete: () => puff.destroy()
       });
     }

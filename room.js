@@ -1522,14 +1522,29 @@ class Room {
       this.emit('terrain_update', { heights: this.terrain, crumbled: true });
     }
 
-    this.runStabilization(0);
+    this.runStabilization(weapon.presentation?.effectMs || 0);
   }
 
-  runStabilization(settleDelayMs) {
+  runStabilization(effectMs = 0) {
     this.clearTimer('resolve');
     const startedAt = Date.now();
     let quietTicks = 0;
-    const delay = Math.max(0, settleDelayMs || 0);
+    const effectEndsAt = startedAt + Math.max(0, effectMs || 0);
+
+    const completeResolution = () => {
+      const remainingEffectMs = effectEndsAt - Date.now();
+      if (remainingEffectMs > 0) {
+        this.setTimer('resolve', completeResolution, remainingEffectMs);
+        return;
+      }
+
+      const alive = this.aliveIds();
+      if (alive.length <= 1) {
+        this.endRound(alive[0] || null);
+      } else {
+        this.endTurn();
+      }
+    };
 
     const step = () => {
       if (this.phase !== 'playing' || this.destroyed) return;
@@ -1572,24 +1587,23 @@ class Room {
 
       if (this.phase !== 'playing' || this.destroyed) return;
 
-      const alive = this.aliveIds();
-      if (alive.length <= 1) {
-        this.endRound(alive[0] || null);
+      if (this.aliveIds().length <= 1) {
+        completeResolution();
         return;
       }
 
       if (anyMoving) quietTicks = 0; else quietTicks++;
 
       if (quietTicks >= PHYSICS.stabilizationQuietTicks ||
-          Date.now() - startedAt > PHYSICS.stabilizationTimeoutMs + delay) {
-        this.endTurn();
+          Date.now() - startedAt > PHYSICS.stabilizationTimeoutMs) {
+        completeResolution();
         return;
       }
 
       this.setTimer('resolve', step, PHYSICS.tickMs);
     };
 
-    this.setTimer('resolve', step, delay);
+    this.setTimer('resolve', step, 0);
   }
 
   // ============================================

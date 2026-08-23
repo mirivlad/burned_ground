@@ -10,6 +10,27 @@
 (function () {
   'use strict';
 
+  // Клиент использует эти идентификаторы для SVG, Phaser и WebAudio; сервер —
+  // для минимальной длительности разрешения выстрела. Механический `effect`
+  // ниже не смешивается с визуальным профилем.
+  const PRESENTATION = {
+    babyMissile: { icon: 'missile', projectile: 'missile', explosion: 'light', sound: 'light', effectMs: 1800 },
+    missile: { icon: 'missile', projectile: 'rocket', explosion: 'blast', sound: 'blast', effectMs: 1900 },
+    heavyMissile: { icon: 'heavy_missile', projectile: 'heavy_rocket', explosion: 'heavy', sound: 'heavy', effectMs: 2100 },
+    babyNuke: { icon: 'nuke', projectile: 'nuclear', explosion: 'nuclear', sound: 'nuclear', effectMs: 2300 },
+    nuke: { icon: 'nuke', projectile: 'nuclear', explosion: 'nuclear', sound: 'nuclear', effectMs: 2400 },
+    deathsHead: { icon: 'skull', projectile: 'nuclear', explosion: 'apocalypse', sound: 'apocalypse', effectMs: 2500 },
+    roller: { icon: 'roller', projectile: 'roller', explosion: 'roller', sound: 'roller', effectMs: 1900 },
+    leapfrog: { icon: 'leapfrog', projectile: 'hopper', explosion: 'cluster', sound: 'cluster', effectMs: 1850 },
+    funky: { icon: 'cluster', projectile: 'cluster', explosion: 'cluster', sound: 'cluster', effectMs: 1850 },
+    mirv: { icon: 'mirv', projectile: 'mirv', explosion: 'cluster', sound: 'cluster', effectMs: 1900 },
+    napalm: { icon: 'napalm', projectile: 'flame', explosion: 'napalm', sound: 'napalm', effectMs: 2200 },
+    digger: { icon: 'digger', projectile: 'drill', explosion: 'digger', sound: 'digger', effectMs: 1850 },
+    riot: { icon: 'riot', projectile: 'charge', explosion: 'riot', sound: 'riot', effectMs: 1900 },
+    dirt: { icon: 'dirt', projectile: 'dirt', explosion: 'dirt', sound: 'dirt', effectMs: 1900 },
+    tracer: { icon: 'tracer', projectile: 'tracer', explosion: 'tracer', sound: 'tracer', effectMs: 0 }
+  };
+
   const WEAPONS = {
     // ==== Прямые фугасы ====
     baby_missile: {
@@ -19,7 +40,8 @@
       infinite: true,
       damage: 10,
       radius: 15,
-      color: '#ffffff'
+      color: '#ffffff',
+      presentation: PRESENTATION.babyMissile
     },
     missile: {
       id: 'missile',
@@ -29,7 +51,8 @@
       infinite: false,
       damage: 25,
       radius: 22,
-      color: '#ffdddd'
+      color: '#ffdddd',
+      presentation: PRESENTATION.missile
     },
     heavy_shot: {
       id: 'heavy_shot',
@@ -38,7 +61,8 @@
       infinite: false,
       damage: 40,
       radius: 30,
-      color: '#ff8844'
+      color: '#ff8844',
+      presentation: PRESENTATION.heavyMissile
     },
     baby_nuke: {
       id: 'baby_nuke',
@@ -47,7 +71,8 @@
       infinite: false,
       damage: 65,
       radius: 60,
-      color: '#ffee99'
+      color: '#ffee99',
+      presentation: PRESENTATION.babyNuke
     },
     nuke: {
       id: 'nuke',
@@ -56,7 +81,8 @@
       infinite: false,
       damage: 100,
       radius: 100,
-      color: '#ffee44'
+      color: '#ffee44',
+      presentation: PRESENTATION.nuke
     },
     deaths_head: {
       id: 'deaths_head',
@@ -65,7 +91,8 @@
       infinite: false,
       damage: 200,
       radius: 160,
-      color: '#ff3355'
+      color: '#ff3355',
+      presentation: PRESENTATION.deathsHead
     },
 
     // ==== Катящиеся ====
@@ -77,7 +104,8 @@
       damage: 20,
       radius: 15,
       effect: 'roller',
-      color: '#ccffdd'
+      color: '#ccffdd',
+      presentation: PRESENTATION.roller
     },
     roller: {
       id: 'roller',
@@ -87,7 +115,8 @@
       damage: 35,
       radius: 25,
       effect: 'roller',              // катится вниз по склону, взрыв в низине
-      color: '#99ffcc'
+      color: '#99ffcc',
+      presentation: PRESENTATION.roller
     },
     heavy_roller: {
       id: 'heavy_roller',
@@ -97,7 +126,8 @@
       damage: 55,
       radius: 40,
       effect: 'roller',
-      color: '#66ffaa'
+      color: '#66ffaa',
+      presentation: PRESENTATION.roller
     },
 
     // ==== Кассетные и прыгающие ====
@@ -111,7 +141,8 @@
       effect: 'leapfrog',            // взрывается и скачет дальше по ходу полета
       hops: 3,
       hopDistance: 55,
-      color: '#aaff55'
+      color: '#aaff55',
+      presentation: PRESENTATION.leapfrog
     },
     funky_bomb: {
       id: 'funky_bomb',
@@ -123,7 +154,8 @@
       effect: 'funky',               // рассыпается веером зарядов
       cluster: 6,
       spread: 75,
-      color: '#ff77ff'
+      color: '#ff77ff',
+      presentation: PRESENTATION.funky
     },
     mirv: {
       id: 'mirv',
@@ -133,7 +165,8 @@
       damage: 25,                    // на боеголовку (их три)
       radius: 20,
       effect: 'mirv',                // распад на 3 боеголовки в апексе
-      color: '#ffdd55'
+      color: '#ffdd55',
+      presentation: PRESENTATION.mirv
     },
 
     // ==== Огонь ====
@@ -145,7 +178,8 @@
       damage: 15,                    // на огненный шар
       radius: 12,
       effect: 'napalm',              // горящая жидкость течет вниз по склону
-      color: '#ff6622'
+      color: '#ff6622',
+      presentation: PRESENTATION.napalm
     },
     hot_napalm: {
       id: 'hot_napalm',
@@ -155,7 +189,8 @@
       damage: 25,
       radius: 16,
       effect: 'napalm',
-      color: '#ff3300'
+      color: '#ff3300',
+      presentation: PRESENTATION.napalm
     },
 
     // ==== Земляные работы ====
@@ -168,7 +203,8 @@
       radius: 16,
       effect: 'digger',              // прогрызает шахту вниз
       depth: 4,
-      color: '#c8a165'
+      color: '#c8a165',
+      presentation: PRESENTATION.digger
     },
     riot_charge: {
       id: 'riot_charge',
@@ -178,7 +214,8 @@
       infinite: false,
       damage: 5,
       radius: 50,                    // широкий и почти безвредный: расчищает грунт
-      color: '#d9d9d9'
+      color: '#d9d9d9',
+      presentation: PRESENTATION.riot
     },
     dirt_ball: {
       id: 'dirt_ball',
@@ -188,7 +225,8 @@
       damage: 0,
       radius: 30,                  // радиус холма из земли
       effect: 'add_earth',         // поднимает ландшафт
-      color: '#8b5a2b'
+      color: '#8b5a2b',
+      presentation: PRESENTATION.dirt
     },
     ton_of_dirt: {
       id: 'ton_of_dirt',
@@ -198,7 +236,8 @@
       damage: 0,
       radius: 55,
       effect: 'add_earth',
-      color: '#6f4520'
+      color: '#6f4520',
+      presentation: PRESENTATION.dirt
     },
 
     // ==== Пристрелка ====
@@ -211,7 +250,8 @@
       damage: 0,
       radius: 4,
       effect: 'smoke',                // без урона и кратера: пристрелка
-      color: '#cccccc'
+      color: '#cccccc',
+      presentation: PRESENTATION.tracer
     }
   };
 

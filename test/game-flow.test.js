@@ -12,6 +12,7 @@ const path = require('node:path');
 
 const { io } = require('socket.io-client');
 const { GAME } = require('../shared/constants');
+const { getWeapon } = require('../shared/weapons');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.BG_TEST_PORT || 4100);
@@ -57,7 +58,7 @@ async function connect() {
 }
 
 test.before(async () => {
-  server = spawn('node', ['server.js'], {
+  server = spawn(process.execPath, ['server.js'], {
     cwd: ROOT,
     env: {
       ...process.env,
@@ -312,17 +313,24 @@ test('щит поглощает урон, снаряжение применяе�
   // Нюка под ноги: щит обязан принять удар и разрушиться
   const hits = [];
   const earnedReasons = [];
+  let explosionAt = 0;
   host.on('shield_hit', (h) => hits.push(h));
   host.on('money_update', (d) => {
     if (d.playerId === myId && d.amount > 0) earnedReasons.push(d.reason);
   });
+  host.once('explosion', () => { explosionAt = Date.now(); });
+  const nextTurn = eventWhen(host, 'turn_start', d => d.playerId !== myId, 10000);
   host.emit('fire', { angle: 90, power: 0, weaponId: 'nuke' });
-  await wait(5000);
+  const next = await nextTurn;
 
   assert.ok(hits.length > 0, 'щит должен принять удар');
   assert.ok(hits.some(h => h.absorbed > 0));
   assert.ok(hits.some(h => h.broken), 'нюка в упор пробивает щит');
   assert.ok(!earnedReasons.includes('terrain'), 'разрушение грунта не приносит денег');
+  assert.ok(next, 'после разрешения выстрела должен начаться следующий ход');
+  assert.ok(explosionAt > 0, 'снаряд должен взорваться');
+  assert.ok(next.serverTime - explosionAt >= getWeapon('nuke').presentation.effectMs - 100,
+    'следующий ход нельзя начинать до окончания эффекта взрыва');
 });
 
 test('выход хоста не заканчивает матч, пока живы другие игроки', async () => {
