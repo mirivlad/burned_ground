@@ -17,6 +17,7 @@ class InputHandler {
     this.power = 70;
     this.onFireCallback = null;
     this.onAngleChangeCallback = null;
+    this.onAimChangeCallback = null;
     this.fireLocked = false;
 
     this.setupKeyboard();
@@ -57,10 +58,10 @@ class InputHandler {
           this.setAngle(this.angle + step, { user: true });
           break;
         case 'ArrowUp':
-          this.setPower(this.power + step);
+          this.setPower(this.power + step, { user: true });
           break;
         case 'ArrowDown':
-          this.setPower(this.power - step);
+          this.setPower(this.power - step, { user: true });
           break;
         case 'Space':
           // Ползунок отдает фокус: дальше стрелки должны крутить ствол
@@ -80,7 +81,7 @@ class InputHandler {
     }
 
     if (powerSlider) {
-      powerSlider.addEventListener('input', (e) => this.setPower(parseInt(e.target.value, 10)));
+      powerSlider.addEventListener('input', (e) => this.setPower(parseInt(e.target.value, 10), { user: true }));
     }
   }
 
@@ -105,7 +106,7 @@ class InputHandler {
     };
 
     bind(angleInput, (v) => this.setAngle(v, { user: true }));
-    bind(powerInput, (v) => this.setPower(v));
+    bind(powerInput, (v) => this.setPower(v, { user: true }));
   }
 
   updateAngleDisplay() {
@@ -133,14 +134,21 @@ class InputHandler {
     if (this.onAngleChangeCallback) {
       this.onAngleChangeCallback(this.angle, { user, delta });
     }
+    if (this.onAimChangeCallback) {
+      this.onAimChangeCallback(this.angle, this.power, { user, angleDelta: delta, powerDelta: 0 });
+    }
   }
 
-  setPower(power) {
+  setPower(power, { user = false } = {}) {
     const value = Math.max(POWER_MIN, Math.min(POWER_MAX, Math.round(Number(power))));
     if (!Number.isFinite(value)) return;
 
+    const delta = value - this.power;
     this.power = value;
     this.updatePowerDisplay();
+    if (this.onAimChangeCallback) {
+      this.onAimChangeCallback(this.angle, this.power, { user, angleDelta: 0, powerDelta: delta });
+    }
   }
 
   getAngle() {
@@ -157,6 +165,10 @@ class InputHandler {
 
   setOnAngleChangeCallback(callback) {
     this.onAngleChangeCallback = callback;
+  }
+
+  setOnAimChangeCallback(callback) {
+    this.onAimChangeCallback = callback;
   }
 
   requestFire() {

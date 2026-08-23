@@ -38,6 +38,7 @@ class GameScene extends Phaser.Scene {
       if (d && d.ok && d.snapshot) this.handleGameSnapshot(d.snapshot);
     });
     net.on('turn_start', (d) => this.handleTurnStart(d));
+    net.on('aim_update', (d) => this.handleAimUpdate(d));
     net.on('shot', (d) => this.handleShot(d));
     net.on('explosion', (d) => this.handleExplosion(d));
     net.on('terrain_update', (d) => this.handleTerrainUpdate(d));
@@ -180,6 +181,13 @@ class GameScene extends Phaser.Scene {
     Object.entries(this.tanks).forEach(([pid, tank]) => {
       tank.setCurrent(pid === data.playerId);
     });
+  }
+
+  handleAimUpdate(data) {
+    if (!data || !data.playerId) return;
+    this.players[data.playerId] = { ...this.players[data.playerId], ...data };
+    const tank = this.tanks[data.playerId];
+    if (tank && data.angle !== undefined) tank.setAngle(data.angle);
   }
 
   /**

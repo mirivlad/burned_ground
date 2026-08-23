@@ -104,3 +104,18 @@ test('между раундами не открывается общий маг�
     event === 'shop_state' && data.open && data.playerId == null);
   assert.equal(commonOpen, undefined);
 });
+
+test('снапшот сохраняет подготовленный прицел и открытый интерфейс текущего игрока', () => {
+  const { room } = shopRoom();
+  room.startTurn();
+
+  room.updateAim('p2', { angle: 137, power: 42 });
+  room.interfaceAction('p1', { panel: 'inventory', open: true });
+
+  const snapshot = room.gameSnapshot();
+  const prepared = snapshot.players.find(player => player.id === 'p2');
+  assert.equal(prepared.angle, 137);
+  assert.equal(prepared.power, 42);
+  assert.deepEqual(snapshot.interface, { playerId: 'p1', panel: 'inventory' });
+  assert.ok(snapshot.inventories.some(entry => entry.playerId === 'p1'));
+});

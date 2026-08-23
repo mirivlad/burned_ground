@@ -288,6 +288,52 @@ test('магазин открыт перед матчем и каждому иг
   assert.match((await deniedAfterShot).message, /первый ход/i, 'после выстрела магазин уже недоступен');
 });
 
+test('прицел, оружие и интерфейс текущего игрока видны остальным', async () => {
+  const host = await connect();
+  host.emit('create_room', { playerName: 'Алиса' });
+  const created = await once(host, 'room_created');
+  host.emit('add_slot', { kind: 'human' });
+  await wait(250);
+
+  const guest = await connect();
+  guest.emit('join_room', { roomId: created.roomId, playerName: 'Борис' });
+  await once(guest, 'joined_room');
+
+  host.emit('launch');
+  await wait(200);
+  host.emit('start_match');
+  assert.ok(await once(guest, 'round_start', 12000));
+
+  const aimSeen = once(guest, 'aim_update', 3000);
+  host.emit('aim_update', { angle: 123, power: 44 });
+  assert.deepEqual(await aimSeen, { playerId: created.playerId, angle: 123, power: 44 });
+
+  const weaponSeen = once(guest, 'weapon_selected', 3000);
+  host.emit('select_weapon', { weaponId: 'baby_missile' });
+  assert.deepEqual(await weaponSeen, { playerId: created.playerId, weaponId: 'baby_missile' });
+
+  const firstTurn = await once(guest, 'turn_start', 12000);
+  assert.ok(firstTurn);
+  const active = firstTurn.playerId === created.playerId ? host : guest;
+  const observer = active === host ? guest : host;
+  const inactive = active === host ? guest : host;
+
+  let mirroredCount = 0;
+  observer.on('interface_action', () => { mirroredCount++; });
+  inactive.emit('interface_action', { panel: 'inventory', open: true });
+  await wait(300);
+  assert.equal(mirroredCount, 0, 'локальный инвентарь неактивного игрока не транслируется');
+
+  const mirrored = once(observer, 'interface_action', 3000);
+  active.emit('interface_action', { panel: 'inventory', open: true });
+  assert.deepEqual(await mirrored, {
+    playerId: firstTurn.playerId,
+    panel: 'inventory',
+    open: true
+  });
+
+});
+
 test('щит поглощает урон, снаряжение применяется только в свой ход', async () => {
   const host = await connect();
   host.emit('create_room', { playerName: 'Танкист' });

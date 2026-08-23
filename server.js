@@ -318,6 +318,14 @@ io.on('connection', (socket) => {
     if (socket.playerId) room.selectWeapon(socket.playerId, weaponId);
   }));
 
+  socket.on('aim_update', inRoom((room, data = {}) => {
+    if (socket.playerId) room.updateAim(socket.playerId, data);
+  }));
+
+  socket.on('interface_action', inRoom((room, data = {}) => {
+    if (socket.playerId) room.interfaceAction(socket.playerId, data);
+  }));
+
   socket.on('buy_item', inRoom((room, { itemId } = {}) => {
     if (socket.playerId) room.buyItem(socket.playerId, itemId);
   }));

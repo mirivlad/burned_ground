@@ -133,6 +133,7 @@ class Network {
       'shot', 'explosion', 'terrain_update', 'tank_update', 'players_update',
       'hp_update', 'death', 'fall_damage', 'player_disconnected',
       'money_update', 'inventory_update', 'round_end', 'match_end', 'match_reset',
+      'aim_update', 'weapon_selected', 'interface_action',
       'error'
     ].forEach(forward);
   }
@@ -287,6 +288,14 @@ class Network {
 
   selectWeapon(weaponId) {
     this.socket.emit('select_weapon', { weaponId });
+  }
+
+  updateAim(angle, power) {
+    this.socket.emit('aim_update', { angle, power });
+  }
+
+  interfaceAction(panel, open) {
+    this.socket.emit('interface_action', { panel, open });
   }
 
   buyItem(itemId) {

@@ -83,6 +83,7 @@ class Room {
     this.shopClosesAt = 0;
     this.shopPlayerId = null;
     this.firstTurnShopUsed = new Set();
+    this.activeInterface = null;
     this.timers = { turn: null, resolve: null, round: null, roundResult: null, match: null, bot: null, shop: null };
   }
 
@@ -304,6 +305,7 @@ class Room {
       money: p.money,
       angle: p.angle,
       power: p.power,
+      activeWeaponId: p.activeWeaponId,
       isAlive: p.isAlive,
       connected: p.connected,
       kills: p.kills
@@ -996,6 +998,7 @@ class Room {
       return;
     }
 
+    this.closeActiveInterface();
     this.closeShopWindow();
     this.turnPhase = 'aiming';
     this.turnStartTime = Date.now();
@@ -1013,6 +1016,7 @@ class Room {
       this.firstTurnShopUsed.add(playerId);
       this.openPlayerTurnShop(playerId);
     }
+    this.sendInventory(playerId);
 
     this.setTimer('turn', () => {
       if (this.phase === 'playing' &&
@@ -1032,6 +1036,7 @@ class Room {
   endTurn() {
     if (this.phase !== 'playing') return;
 
+    this.closeActiveInterface();
     this.closeShopWindow();
     this.clearTimer('turn');
     this.clearTimer('resolve');
@@ -1049,6 +1054,7 @@ class Room {
     this.phase = 'interRound';
     this.turnPhase = 'idle';
     this.lastShooterId = null;
+    this.closeActiveInterface();
     this.closeShopWindow();
     this.clearTimers();
 
@@ -1310,6 +1316,7 @@ class Room {
       return { error: 'Танк уничтожен' };
     }
 
+    this.closeActiveInterface(playerId);
     this.closeShopWindow();
 
     p.angle = angle;
@@ -1833,6 +1840,40 @@ class Room {
       p.activeWeaponId = BASE_WEAPON_ID;
     }
     this.sendInventory(playerId);
+    this.emit('weapon_selected', { playerId, weaponId: p.activeWeaponId });
+  }
+
+  updateAim(playerId, { angle, power } = {}) {
+    const p = this.players[playerId];
+    if (!p || !p.isAlive || this.phase !== 'playing') return;
+
+    const nextAngle = Math.round(Number(angle));
+    const nextPower = Math.round(Number(power));
+    if (Number.isFinite(nextAngle)) p.angle = Math.max(0, Math.min(180, nextAngle));
+    if (Number.isFinite(nextPower)) p.power = Math.max(0, Math.min(100, nextPower));
+
+    this.emit('aim_update', { playerId, angle: p.angle, power: p.power });
+  }
+
+  interfaceAction(playerId, { panel, open } = {}) {
+    if (this.phase !== 'playing' || this.turnPhase !== 'aiming') return;
+    if (this.playerOrderIds()[this.currentPlayerIndex] !== playerId) return;
+    if (panel !== 'shop' && panel !== 'inventory') return;
+    if (panel === 'shop' && open && !this.canShop(playerId)) return;
+
+    if (open) {
+      this.activeInterface = { playerId, panel };
+    } else if (this.activeInterface?.playerId === playerId && this.activeInterface?.panel === panel) {
+      this.activeInterface = null;
+    }
+    this.emit('interface_action', { playerId, panel, open: !!open });
+  }
+
+  closeActiveInterface(playerId = null) {
+    const current = this.activeInterface;
+    if (!current || (playerId && current.playerId !== playerId)) return;
+    this.activeInterface = null;
+    this.emit('interface_action', { ...current, open: false });
   }
 
   // ============================================
@@ -1851,12 +1892,23 @@ class Room {
       round: this.round,
       maxRounds: this.config.rounds,
       players: this.playersSnapshot(),
+      inventories: this.playerOrderIds().map(playerId => {
+        const p = this.players[playerId];
+        return {
+          playerId,
+          inventory: p.inventory,
+          items: p.items,
+          shield: p.shield,
+          activeWeaponId: p.activeWeaponId
+        };
+      }),
       terrainSeed: this.terrainSeed,   // тема неба выводится из seed: зритель увидит то же, что все
       heights: this.terrain,
       tanks: this.tanks,
       wind: this.wind,
       currentPlayerId: currentId,
       shop: this.shopState(),
+      interface: this.activeInterface,
       timeRemaining: this.timers.turn && this.turnPhase === 'aiming'
         ? Math.max(0, this.config.turnMs - (Date.now() - this.turnStartTime))
         : 0

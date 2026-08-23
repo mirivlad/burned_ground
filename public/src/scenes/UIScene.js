@@ -24,6 +24,13 @@ class UIScene extends Phaser.Scene {
     this.interroundInterval = null;
     this.shopInterval = null;
     this.shop = { open: false, closesAt: 0, round: 0, playerId: null };
+    this.remoteInventories = {};
+    this.sharedModal = null;
+    this.inventoryViewPlayerId = null;
+    this.inventoryReadOnly = false;
+    this.shopViewPlayerId = null;
+    this.shopReadOnly = false;
+    this.aimSyncTimer = null;
   }
 
   create() {
@@ -249,18 +256,24 @@ class UIScene extends Phaser.Scene {
     this.playersList = document.getElementById('players-list');
     this.roundDisplay = document.getElementById('round-display');
     this.currentPlayerEl = document.getElementById('current-player');
+    this.observedControls = document.getElementById('observed-controls');
+    this.observedPower = document.getElementById('observed-power');
+    this.observedWeapon = document.getElementById('observed-weapon');
     this.timeValue = document.getElementById('time-value');
     this.timerEl = document.getElementById('timer');
     this.moneyValue = document.getElementById('money-value');
     this.activeWeaponEl = document.getElementById('active-weapon');
     this.inventoryModal = document.getElementById('inventory-modal');
     this.inventoryGrid = document.getElementById('inventory-grid');
+    this.inventoryTitle = document.getElementById('inventory-title');
+    this.inventoryHint = document.getElementById('inventory-hint');
     this.btnOpenShop = document.getElementById('btn-open-shop');
     this.shopCountdown = document.getElementById('shop-countdown');
     this.shopCountdownModal = document.getElementById('shop-countdown-modal');
     this.shopModal = document.getElementById('shop-modal');
     this.shopGrid = document.getElementById('shop-grid');
     this.shopMoney = document.getElementById('shop-money');
+    this.shopTitle = document.getElementById('shop-title');
     this.sidebarEl = document.getElementById('sidebar');
     this.messagePanel = document.getElementById('message-panel');
     this.messageText = document.getElementById('message-text');
@@ -352,6 +365,9 @@ class UIScene extends Phaser.Scene {
     net.on('match_start', (d) => this.handleMatchStart(d));
     net.on('round_start', (d) => this.handleRoundStart(d));
     net.on('turn_start', (d) => this.handleTurnStart(d));
+    net.on('aim_update', (d) => this.handleAimUpdate(d));
+    net.on('weapon_selected', (d) => this.handleWeaponSelected(d));
+    net.on('interface_action', (d) => this.handleInterfaceAction(d));
     net.on('shot', () => {
       this.firePending = false;
       window.inputHandler?.unlockFire();
@@ -363,6 +379,12 @@ class UIScene extends Phaser.Scene {
     });
     net.on('money_update', (d) => this.handleMoneyUpdate(d));
     net.on('inventory_update', (d) => {
+      this.remoteInventories[d.playerId] = {
+        inventory: d.inventory || {},
+        items: d.items || {},
+        shield: d.shield || 0,
+        activeWeaponId: d.activeWeaponId || 'baby_missile'
+      };
       if (d.playerId === window.network.playerId) {
         this.inventory = d.inventory || this.inventory;
         if (d.items) this.items = d.items;
@@ -371,6 +393,8 @@ class UIScene extends Phaser.Scene {
         this.updateInventoryDisplay();
         this.updateShopDisplay();
       }
+      if (this.inventoryViewPlayerId === d.playerId) this.updateInventoryDisplay();
+      if (this.shopViewPlayerId === d.playerId) this.updateShopDisplay();
     });
 
     net.on('shield_up', (d) => {
@@ -562,7 +586,10 @@ class UIScene extends Phaser.Scene {
         window.network.fire(angle, power, this.getActiveWeapon());
         return true;
       } else if (this.currentPlayerId) {
-        this.showMessage('Сейчас не ваш ход');
+        const current = this.players[this.currentPlayerId];
+        this.showMessage(`Сейчас ход: ${current?.name || 'другого игрока'}`);
+      } else {
+        this.showMessage('Ход ещё не начался');
       }
       return false;
     });
@@ -573,6 +600,16 @@ class UIScene extends Phaser.Scene {
       const tank = gs && myId ? gs.tanks[myId] : null;
       if (tank) tank.setAngle(angle);
       if (change?.user && change.delta) window.sound?.turret(change.delta);
+    });
+
+    window.inputHandler.setOnAimChangeCallback((angle, power, change) => {
+      const myId = window.network.playerId;
+      if (!myId) return;
+      this.players[myId] = { ...this.players[myId], angle, power };
+      if (change?.user && (change.angleDelta || change.powerDelta)) {
+        this.queueAimUpdate(angle, power);
+      }
+      this.renderObservedControls();
     });
   }
 
@@ -956,6 +993,8 @@ class UIScene extends Phaser.Scene {
 
   handleMatchStart(data) {
     this.players = {};
+    this.remoteInventories = {};
+    this.sharedModal = null;
     (data.players || []).forEach(p => {
       this.players[p.id] = { ...p, angle: 90, power: 70 };
     });
@@ -982,6 +1021,14 @@ class UIScene extends Phaser.Scene {
     (snap.players || []).forEach(p => {
       this.players[p.id] = { ...p };
     });
+    (snap.inventories || []).forEach(data => {
+      this.remoteInventories[data.playerId] = {
+        inventory: data.inventory || {},
+        items: data.items || {},
+        shield: data.shield || 0,
+        activeWeaponId: data.activeWeaponId || 'baby_missile'
+      };
+    });
     this.round = snap.round || 0;
     this.maxRounds = snap.maxRounds || 5;
 
@@ -1000,6 +1047,9 @@ class UIScene extends Phaser.Scene {
         timeRemaining: snap.timeRemaining,
         wind: snap.wind
       });
+    }
+    if (snap.interface) {
+      this.handleInterfaceAction({ ...snap.interface, open: true });
     }
   }
 
@@ -1045,6 +1095,63 @@ class UIScene extends Phaser.Scene {
 
     this.startTimer(data.timeRemaining);
     this.updatePlayersList();
+    this.renderObservedControls();
+  }
+
+  queueAimUpdate(angle, power) {
+    this.pendingAimUpdate = { angle, power };
+    if (this.aimSyncTimer) return;
+
+    const flush = () => {
+      this.aimSyncTimer = null;
+      const pending = this.pendingAimUpdate;
+      this.pendingAimUpdate = null;
+      if (pending) window.network.updateAim(pending.angle, pending.power);
+    };
+    this.aimSyncTimer = setTimeout(flush, 50);
+  }
+
+  handleAimUpdate(data) {
+    if (!data?.playerId) return;
+    const previousAngle = this.players[data.playerId]?.angle;
+    this.players[data.playerId] = { ...this.players[data.playerId], ...data };
+
+    if (data.playerId === window.network.playerId) {
+      const ih = window.inputHandler;
+      if (ih && ih.getAngle() !== data.angle) ih.setAngle(data.angle);
+      if (ih && ih.getPower() !== data.power) ih.setPower(data.power);
+    } else if (Number.isFinite(previousAngle) && previousAngle !== data.angle) {
+      window.sound?.turret(data.angle - previousAngle);
+    }
+    this.renderObservedControls();
+  }
+
+  handleWeaponSelected(data) {
+    if (!data?.playerId) return;
+    this.players[data.playerId] = {
+      ...this.players[data.playerId],
+      activeWeaponId: data.weaponId
+    };
+    const remote = this.remoteInventories[data.playerId];
+    if (remote) remote.activeWeaponId = data.weaponId;
+    if (data.playerId === window.network.playerId) {
+      this.activeWeaponId = data.weaponId;
+      this.updateInventoryDisplay();
+    }
+    this.renderObservedControls();
+  }
+
+  renderObservedControls() {
+    const player = this.players[this.currentPlayerId];
+    const visible = !!player;
+    this.observedControls?.classList.toggle('hidden', !visible);
+    if (!visible) return;
+
+    const weaponId = player.activeWeaponId ||
+      this.remoteInventories[player.id]?.activeWeaponId || 'baby_missile';
+    const weapon = window.WEAPONS?.[weaponId];
+    if (this.observedPower) this.observedPower.textContent = `Мощность ${player.name}: ${player.power ?? 70}%`;
+    if (this.observedWeapon) this.observedWeapon.textContent = `Оружие: ${weapon?.name || weaponId}`;
   }
 
   handleTurnTimeout(data) {
@@ -1083,6 +1190,7 @@ class UIScene extends Phaser.Scene {
     }
 
     this.updatePlayersList();
+    this.renderObservedControls();
   }
 
   handleMoneyUpdate(data) {
@@ -1091,6 +1199,42 @@ class UIScene extends Phaser.Scene {
         terrain: 'разрушение грунта', damage: 'урон', kill: 'убийство', round_win: 'бонус за раунд'
       };
       this.showMessage(`+$${data.amount} — ${reasons[data.reason] || data.reason}`);
+    }
+  }
+
+  handleInterfaceAction(data) {
+    if (!data?.playerId || (data.panel !== 'shop' && data.panel !== 'inventory')) return;
+    const isLocalActor = data.playerId === window.network.playerId;
+
+    if (!data.open) {
+      if (data.panel === 'shop' && (isLocalActor || this.shopViewPlayerId === data.playerId)) {
+        this.closeShop({ notify: false });
+      }
+      if (data.panel === 'inventory' && (isLocalActor || this.inventoryViewPlayerId === data.playerId)) {
+        this.closeInventory({ notify: false });
+      }
+      if (this.sharedModal?.playerId === data.playerId && this.sharedModal?.panel === data.panel) {
+        this.sharedModal = null;
+      }
+      return;
+    }
+
+    if (isLocalActor) return;
+    this.sharedModal = { playerId: data.playerId, panel: data.panel };
+
+    if (data.panel === 'shop') {
+      this.closeInventory({ notify: false });
+      this.shopViewPlayerId = data.playerId;
+      this.shopReadOnly = true;
+      this.shopModal?.classList.add('read-only', 'visible');
+      this.updateShopDisplay();
+      this.renderShopCountdown();
+    } else {
+      this.closeShop({ notify: false });
+      this.inventoryViewPlayerId = data.playerId;
+      this.inventoryReadOnly = true;
+      this.inventoryModal?.classList.add('read-only', 'visible');
+      this.updateInventoryDisplay();
     }
   }
 
@@ -1221,7 +1365,7 @@ class UIScene extends Phaser.Scene {
       playerId: shop?.playerId || null
     };
 
-    if (!this.localShopEligible()) this.closeShop();
+    if (!this.localShopEligible()) this.closeShop({ notify: false });
     this.renderShopCountdown();
     this.updateShopDisplay();
   }
@@ -1232,16 +1376,17 @@ class UIScene extends Phaser.Scene {
     const render = () => {
       const left = Math.max(0, Math.ceil((this.shop.closesAt - Date.now()) / 1000));
       const visible = this.localShopEligible() && left > 0;
-      const text = visible ? `МАГАЗИН: ${left}с` : '';
+      const modalVisible = this.shop.open && left > 0 && (visible || this.shopReadOnly);
+      const text = modalVisible ? `МАГАЗИН: ${left}с` : '';
 
       this.btnOpenShop?.classList.toggle('hidden', !visible);
       this.btnOpenShop?.toggleAttribute('disabled', !visible);
       this.shopCountdown?.classList.toggle('hidden', !visible);
-      this.shopCountdownModal?.classList.toggle('hidden', !visible);
+      this.shopCountdownModal?.classList.toggle('hidden', !modalVisible);
       if (this.shopCountdown) this.shopCountdown.textContent = text;
       if (this.shopCountdownModal) this.shopCountdownModal.textContent = text;
 
-      if (!visible && this.shop.open) this.closeShop();
+      if (!modalVisible && this.shop.open) this.closeShop({ notify: false });
     };
 
     render();
@@ -1257,13 +1402,28 @@ class UIScene extends Phaser.Scene {
       this.showMessage('Магазин доступен перед матчем и в ваш первый ход каждого раунда');
       return;
     }
+    this.closeInventory({ notify: true });
+    this.shopViewPlayerId = window.network.playerId;
+    this.shopReadOnly = false;
+    this.shopModal.classList.remove('read-only');
     this.shopModal.classList.add('visible');
     this.updateShopDisplay();
+    if (this.currentPlayerId === window.network.playerId) {
+      window.network.interfaceAction('shop', true);
+    }
     window.sound?.click();
   }
 
-  closeShop() {
+  closeShop({ notify = true } = {}) {
+    const wasVisible = this.shopModal?.classList.contains('visible');
+    const wasLocal = !this.shopReadOnly;
     this.shopModal?.classList.remove('visible');
+    this.shopModal?.classList.remove('read-only');
+    this.shopViewPlayerId = null;
+    this.shopReadOnly = false;
+    if (notify && wasVisible && wasLocal && this.currentPlayerId === window.network.playerId) {
+      window.network.interfaceAction('shop', false);
+    }
   }
 
   localShopEligible() {
@@ -1327,6 +1487,7 @@ class UIScene extends Phaser.Scene {
 
     this.shopGrid.querySelectorAll('.card-buy[data-buy]').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (this.shopReadOnly) return;
         const weapon = window.WEAPONS[btn.dataset.buy];
         if (weapon && weapon.price <= this.money) {
           window.network.buyWeapon(btn.dataset.buy);
@@ -1337,6 +1498,7 @@ class UIScene extends Phaser.Scene {
 
     this.shopGrid.querySelectorAll('.card-buy[data-buy-item]').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (this.shopReadOnly) return;
         const item = window.ITEMS[btn.dataset.buyItem];
         if (item && item.price <= this.money) {
           window.network.buyItem(btn.dataset.buyItem);
@@ -1351,7 +1513,21 @@ class UIScene extends Phaser.Scene {
   updateShopDisplay() {
     if (!this.shopGrid) return;
 
-    if (this.shopMoney) this.shopMoney.textContent = '$' + this.money;
+    const viewId = this.shopViewPlayerId || window.network.playerId;
+    const readOnly = this.shopReadOnly && viewId !== window.network.playerId;
+    const viewPlayer = this.players[viewId] || {};
+    const viewInventory = readOnly
+      ? (this.remoteInventories[viewId]?.inventory || {})
+      : this.inventory;
+    const viewItems = readOnly
+      ? (this.remoteInventories[viewId]?.items || {})
+      : this.items;
+    const viewMoney = readOnly ? (viewPlayer.money || 0) : this.money;
+
+    if (this.shopTitle) {
+      this.shopTitle.textContent = readOnly ? `АРСЕНАЛ — ${viewPlayer.name || 'ИГРОК'} (ПРОСМОТР)` : 'АРСЕНАЛ';
+    }
+    if (this.shopMoney) this.shopMoney.textContent = '$' + viewMoney;
 
     this.shopGrid.querySelectorAll('.shop-card').forEach(card => {
       const weapon = window.WEAPONS[card.dataset.weapon];
@@ -1359,13 +1535,13 @@ class UIScene extends Phaser.Scene {
       const goods = weapon || item;
       if (!goods) return;
 
-      card.classList.toggle('too-expensive', goods.price > this.money);
+      card.classList.toggle('too-expensive', goods.price > viewMoney);
       const buyButton = card.querySelector('.card-buy');
-      if (buyButton) buyButton.disabled = !this.localShopEligible() || goods.price > this.money;
+      if (buyButton) buyButton.disabled = readOnly || !this.localShopEligible() || goods.price > viewMoney;
 
       const owned = weapon
-        ? (this.inventory[weapon.id] || 0)
-        : (this.items[item.id] || 0);
+        ? (viewInventory[weapon.id] || 0)
+        : (viewItems[item.id] || 0);
 
       const ownedEl = card.querySelector(
         weapon ? `[data-owned="${goods.id}"]` : `[data-owned-item="${goods.id}"]`
@@ -1383,13 +1559,32 @@ class UIScene extends Phaser.Scene {
 
     const weapons = window.WEAPONS || {};
     const itemDefs = window.ITEMS || {};
+    const viewId = this.inventoryViewPlayerId || window.network.playerId;
+    const readOnly = this.inventoryReadOnly && viewId !== window.network.playerId;
+    const remote = this.remoteInventories[viewId] || {};
+    const inventory = readOnly ? (remote.inventory || {}) : this.inventory;
+    const items = readOnly ? (remote.items || {}) : this.items;
+    const shield = readOnly ? (remote.shield || 0) : this.shield;
+    const activeWeaponId = readOnly ? (remote.activeWeaponId || 'baby_missile') : this.activeWeaponId;
+    const viewPlayer = this.players[viewId] || {};
 
-    const shells = Object.entries(this.inventory).map(([weaponId, count]) => {
+    if (this.inventoryTitle) {
+      this.inventoryTitle.textContent = readOnly
+        ? `ИНВЕНТАРЬ — ${viewPlayer.name || 'ИГРОК'} (ПРОСМОТР)`
+        : 'ИНВЕНТАРЬ';
+    }
+    if (this.inventoryHint) {
+      this.inventoryHint.textContent = readOnly
+        ? 'Действия текущего игрока отображаются в реальном времени'
+        : 'Выберите снаряд кликом или клавишей TAB. Снаряжение применяется в свой ход.';
+    }
+
+    const shells = Object.entries(inventory).map(([weaponId, count]) => {
       const weapon = weapons[weaponId];
       if (!weapon) return '';
 
       const countText = weapon.infinite ? '∞' : String(count);
-      const isActive = weaponId === this.activeWeaponId ? 'active' : '';
+      const isActive = weaponId === activeWeaponId ? 'active' : '';
       const isOutOfStock = !weapon.infinite && !(count > 0) ? 'out-of-stock' : '';
 
       return `
@@ -1402,7 +1597,7 @@ class UIScene extends Phaser.Scene {
     }).filter(Boolean).join('');
 
     // Снаряжение: парашют срабатывает сам, щит и ремкомплект применяются кликом
-    const gear = Object.entries(this.items).map(([itemId, count]) => {
+    const gear = Object.entries(items).map(([itemId, count]) => {
       const def = itemDefs[itemId];
       if (!def || !(count > 0)) return '';
 
@@ -1416,10 +1611,10 @@ class UIScene extends Phaser.Scene {
       `;
     }).filter(Boolean).join('');
 
-    const shieldLine = this.shield > 0
+    const shieldLine = shield > 0
       ? `<div class="inventory-item shield-line">
            <span class="weapon-name">Щит поднят</span>
-           <span class="weapon-count">${Math.round(this.shield)}</span>
+           <span class="weapon-count">${Math.round(shield)}</span>
          </div>`
       : '';
 
@@ -1427,6 +1622,7 @@ class UIScene extends Phaser.Scene {
 
     this.inventoryGrid.querySelectorAll('.inventory-item[data-weapon]').forEach(item => {
       item.addEventListener('click', () => {
+        if (readOnly) return;
         if (item.classList.contains('out-of-stock')) return;
         this.selectWeapon(item.dataset.weapon);
       });
@@ -1434,6 +1630,7 @@ class UIScene extends Phaser.Scene {
 
     this.inventoryGrid.querySelectorAll('.inventory-item[data-item]').forEach(item => {
       item.addEventListener('click', () => {
+        if (readOnly) return;
         if (!item.classList.contains('usable')) return;
         window.network.useItem(item.dataset.item);
       });
@@ -1478,13 +1675,28 @@ class UIScene extends Phaser.Scene {
 
   openInventory() {
     if (!this.inventoryModal || window.network.isSpectator()) return;
+    this.closeShop({ notify: true });
+    this.inventoryViewPlayerId = window.network.playerId;
+    this.inventoryReadOnly = false;
+    this.inventoryModal.classList.remove('read-only');
     this.inventoryModal.classList.add('visible');
     this.updateInventoryDisplay();
+    if (this.currentPlayerId === window.network.playerId) {
+      window.network.interfaceAction('inventory', true);
+    }
     window.sound?.click();
   }
 
-  closeInventory() {
+  closeInventory({ notify = true } = {}) {
+    const wasVisible = this.inventoryModal?.classList.contains('visible');
+    const wasLocal = !this.inventoryReadOnly;
     this.inventoryModal?.classList.remove('visible');
+    this.inventoryModal?.classList.remove('read-only');
+    this.inventoryViewPlayerId = null;
+    this.inventoryReadOnly = false;
+    if (notify && wasVisible && wasLocal && this.currentPlayerId === window.network.playerId) {
+      window.network.interfaceAction('inventory', false);
+    }
   }
 
   getActiveWeapon() {

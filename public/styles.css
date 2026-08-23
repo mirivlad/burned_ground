@@ -511,6 +511,13 @@ input[type="range"]::-webkit-slider-thumb {
 #inventory-hint { margin-top: 12px; text-align: center; font-size: 10px; color: #4a7a56; letter-spacing: 1px; }
 #inventory-grid .inventory-item { margin: 0; padding: 10px; }
 
+#observed-controls {
+  margin-top: 5px; color: #8aa88f; font-size: 10px; line-height: 1.4;
+}
+#observed-controls span { display: block; }
+#shop-modal.read-only .card-buy { display: none; }
+#inventory-modal.read-only .inventory-item { cursor: default; pointer-events: none; }
+
 @media (max-width: 900px) {
   #sidebar { flex-basis: 190px; padding: 6px; }
   #players-panel, #turn-panel, #weapon-panel, #inventory-panel, #shop-panel, #game-actions-panel, #chat-panel { padding: 6px; margin-bottom: 6px; }
