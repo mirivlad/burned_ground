@@ -1000,7 +1000,7 @@ class UIScene extends Phaser.Scene {
     this.remoteInventories = {};
     this.sharedModal = null;
     (data.players || []).forEach(p => {
-      this.players[p.id] = { ...p, angle: 90, power: 70 };
+      this.players[p.id] = { ...p, angle: p.angle ?? 90, power: p.power ?? 70 };
     });
 
     this.maxRounds = data.rounds || 5;
