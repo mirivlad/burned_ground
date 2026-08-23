@@ -119,3 +119,42 @@ test('снапшот сохраняет подготовленный прице�
   assert.deepEqual(snapshot.interface, { playerId: 'p1', panel: 'inventory' });
   assert.ok(snapshot.inventories.some(entry => entry.playerId === 'p1'));
 });
+
+test('ветер меняется только перед последующими ходами, когда опция включена', () => {
+  const { room, events } = shopRoom();
+  room.wind = 3.5;
+  room.turnsStartedInRound = 0;
+  room.settings.windChangesEachTurn = true;
+  let rolls = 0;
+  room.randomWind = () => { rolls++; return -7.2; };
+
+  room.startTurn();
+  assert.equal(events.filter(e => e.event === 'turn_start').at(-1).data.wind, 3.5);
+  assert.equal(rolls, 0, 'первый ход использует ветер, выбранный в начале раунда');
+
+  room.endTurn();
+  assert.equal(events.filter(e => e.event === 'turn_start').at(-1).data.wind, -7.2);
+  assert.equal(rolls, 1);
+});
+
+test('без опции ветер остается прежним весь раунд и всегда лежит в диапазоне', () => {
+  const { room, events } = shopRoom();
+  room.wind = 2.4;
+  room.turnsStartedInRound = 0;
+  room.settings.maxWind = 6;
+  room.settings.windChangesEachTurn = false;
+  let rolls = 0;
+  room.randomWind = () => { rolls++; return 5.9; };
+
+  room.startTurn();
+  room.endTurn();
+  assert.equal(events.filter(e => e.event === 'turn_start').at(-1).data.wind, 2.4);
+  assert.equal(rolls, 0);
+
+  delete room.randomWind;
+  for (let i = 0; i < 100; i++) {
+    const wind = Room.prototype.randomWind.call(room);
+    assert.ok(wind >= -6 && wind <= 6);
+    assert.equal(Math.round(wind * 10), wind * 10);
+  }
+});

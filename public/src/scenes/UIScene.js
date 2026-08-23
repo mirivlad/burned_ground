@@ -486,7 +486,7 @@ class UIScene extends Phaser.Scene {
     document.getElementById('btn-save-settings')?.addEventListener('click', () => this.saveSettings());
 
     // Пока хост правит поля, room_state их не перетирает
-    ['set-name', 'set-rounds', 'set-turn', 'set-money', 'set-wind', 'set-public', 'set-password']
+    ['set-name', 'set-rounds', 'set-turn', 'set-money', 'set-wind', 'set-wind-each-turn', 'set-public', 'set-password']
       .forEach(id => document.getElementById(id)?.addEventListener('input', () => { this.settingsDirty = true; }));
 
     this.entryName.addEventListener('keydown', (e) => {
@@ -786,7 +786,8 @@ class UIScene extends Phaser.Scene {
     const visibility = s.isPublic ? 'публичная' : 'приватная';
     this.roomSettingsView.textContent =
       `${s.name || 'Комната ' + state.roomId} · ${visibility}${lock} · раундов ${s.rounds}` +
-      ` · ход ${s.turnSec}с · старт $${s.startMoney} · ветер до ${s.maxWind}`;
+      ` · ход ${s.turnSec}с · старт $${s.startMoney} · ветер до ${s.maxWind}` +
+      ` · ${s.windChangesEachTurn ? 'меняется каждый ход' : 'один на раунд'}`;
 
     const editable = isHost && state.phase !== 'playing' && state.phase !== 'interRound';
     this.roomSettingsForm?.classList.toggle('hidden', !editable);
@@ -799,6 +800,8 @@ class UIScene extends Phaser.Scene {
     set('set-turn', s.turnSec);
     set('set-money', s.startMoney);
     set('set-wind', s.maxWind);
+    const windEachTurn = document.getElementById('set-wind-each-turn');
+    if (windEachTurn) windEachTurn.checked = !!s.windChangesEachTurn;
     const pub = document.getElementById('set-public');
     if (pub) pub.checked = s.isPublic;
   }
@@ -811,6 +814,7 @@ class UIScene extends Phaser.Scene {
       turnSec: num('set-turn'),
       startMoney: num('set-money'),
       maxWind: num('set-wind'),
+      windChangesEachTurn: !!document.getElementById('set-wind-each-turn')?.checked,
       isPublic: !!document.getElementById('set-public')?.checked,
       password: document.getElementById('set-password')?.value || ''
     });

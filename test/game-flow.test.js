@@ -106,12 +106,16 @@ test('настройки комнаты применяются и зажимаю
   assert.equal(created.room.settings.rounds, 1, 'комната берет дефолт процесса');
 
   const applied = stateWhen(host, d => d.settings.rounds === 3);
-  host.emit('set_settings', { name: 'Полигон', rounds: 3, turnSec: 25, startMoney: 1500, maxWind: 4 });
+  host.emit('set_settings', {
+    name: 'Полигон', rounds: 3, turnSec: 25, startMoney: 1500, maxWind: 4,
+    windChangesEachTurn: true
+  });
   const state = await applied;
 
   assert.ok(state, 'настройки не применились');
   assert.equal(state.settings.name, 'Полигон');
   assert.equal(state.settings.turnSec, 25);
+  assert.equal(state.settings.windChangesEachTurn, true);
   assert.equal(state.maxRounds, 3, 'maxRounds пересчитан');
 
   const clamped = stateWhen(host, d => d.settings.rounds === 15);

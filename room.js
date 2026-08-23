@@ -55,7 +55,8 @@ class Room {
       rounds: config.rounds,
       turnSec: Math.round(config.turnMs / 1000),
       startMoney: GAME.startingMoney,
-      maxWind: GAME.maxWind
+      maxWind: GAME.maxWind,
+      windChangesEachTurn: GAME.windChangesEachTurn
     };
     this.applySettingsToConfig();
 
@@ -75,6 +76,7 @@ class Room {
     this.terrainSeed = 0;
     this.tanks = [];
     this.wind = 0;
+    this.turnsStartedInRound = 0;
     this.turnPhase = 'idle';           // aiming | resolving | idle
     this.lastShooterId = null;         // автор текущего выстрела (для урона от падений)
     this.currentPlayerIndex = 0;
@@ -134,6 +136,9 @@ class Room {
     if (patch.maxWind !== undefined) {
       s.maxWind = clampInt(patch.maxWind, SETTINGS_LIMITS.maxWind, s.maxWind);
     }
+    if (typeof patch.windChangesEachTurn === 'boolean') {
+      s.windChangesEachTurn = patch.windChangesEachTurn;
+    }
 
     this.applySettingsToConfig();
     this.emitRoomState();
@@ -148,7 +153,8 @@ class Room {
       rounds: this.settings.rounds,
       turnSec: this.settings.turnSec,
       startMoney: this.settings.startMoney,
-      maxWind: this.settings.maxWind
+      maxWind: this.settings.maxWind,
+      windChangesEachTurn: this.settings.windChangesEachTurn
     };
   }
 
@@ -922,7 +928,8 @@ class Room {
     this.firstTurnShopUsed = new Set();
     this.terrainSeed = Math.floor(Math.random() * 1000000);
     this.terrain = generateTerrain(this.terrainSeed);
-    this.wind = Math.round((Math.random() - 0.5) * 2 * this.settings.maxWind * 10) / 10;
+    this.wind = this.randomWind();
+    this.turnsStartedInRound = 0;
 
     for (const pid of this.playerOrderIds()) {
       const p = this.players[pid];
@@ -971,6 +978,10 @@ class Room {
     return p && p.isAlive && (p.isBot || p.connected);
   }
 
+  randomWind() {
+    return Math.round((Math.random() - 0.5) * 2 * this.settings.maxWind * 10) / 10;
+  }
+
   startTurn() {
     if (this.phase !== 'playing' || this.destroyed) return;
 
@@ -1000,6 +1011,10 @@ class Room {
 
     this.closeActiveInterface();
     this.closeShopWindow();
+    if (this.settings.windChangesEachTurn && this.turnsStartedInRound > 0) {
+      this.wind = this.randomWind();
+    }
+    this.turnsStartedInRound++;
     this.turnPhase = 'aiming';
     this.turnStartTime = Date.now();
     const playerId = order[this.currentPlayerIndex];

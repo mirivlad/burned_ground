@@ -47,6 +47,7 @@
     interRoundTime: 20000,           // пауза между раундами: хост меняет слоты ботов
     startingMoney: 500,
     maxWind: 10,
+    windChangesEachTurn: false,
     reconnectWindowMs: 120000        // 2 минуты на перезаход после обрыва связи
   };
 
