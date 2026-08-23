@@ -62,3 +62,16 @@ test('выкопанная воронка роняет танк вниз', () =>
   assert.ok(landed, 'танк должен упасть в воронку');
   assert.ok(tank.y > 600, `танк опустился ниже прежнего уровня (стал ${tank.y})`);
 });
+
+test('танк не выходит гусеницами за границу карты', () => {
+  const heights = flat(600);
+  const treadHalfWidth = (PHYSICS.tankWidth + 6) / 2;
+
+  for (const x of [-20, MAP_WIDTH + 20]) {
+    const tank = { playerId: 'p', x, y: 600, velocityY: 0 };
+    updateTankPhysics(tank, heights);
+
+    assert.ok(tank.x >= treadHalfWidth, `левый край: центр ${tank.x} слишком близко к краю`);
+    assert.ok(tank.x <= MAP_WIDTH - 1 - treadHalfWidth, `правый край: центр ${tank.x} слишком близко к краю`);
+  }
+});

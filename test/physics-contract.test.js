@@ -31,6 +31,13 @@ test('прямое попадание в силуэт танка имеет ну
   assert.equal(distance, 0);
 });
 
+test('после взрыва тихая стабилизация не задерживает следующий ход на секунды', () => {
+  assert.ok(PHYSICS.stabilizationQuietTicks * PHYSICS.tickMs <= 250,
+    'тихая стабилизация должна занимать не более четверти секунды');
+  assert.ok(PHYSICS.stabilizationTimeoutMs <= 2500,
+    'долгая осыпь не должна блокировать следующий ход дольше 2.5 секунд');
+});
+
 test('ветер силой 8 остается поправкой, а не переворачивает дальний выстрел', () => {
   const terrain = flatTerrain();
   const calm = calculateProjectileTrajectory({

@@ -27,8 +27,8 @@
     tankStabilityThreshold: 0.5,     // нужно >=50% опоры
     slideSlopeThreshold: 5,          // перепад высот для скатывания
     maxTrajectoryTicks: 1000,        // одинаково на сервере и клиенте
-    stabilizationQuietTicks: 20,     // тиков покоя до конца стабилизации
-    stabilizationTimeoutMs: 6000,
+    stabilizationQuietTicks: 4,      // 200 мс покоя: эффект взрыва уже удерживает переход хода
+    stabilizationTimeoutMs: 2500,    // не задерживать бой долгой осыпью на 4–6 секунд
     crumbleMaxSlope: 3,              // осыпание: макс. перепад между соседними колонками
     crumblePasses: 40,
     buriedThreshold: 3,              // грунт выше кромки корпуса = танк засыпан

@@ -155,7 +155,11 @@
       }
     }
 
-    const newX = Math.max(0, Math.min(MAP_W - 1, tank.x));
+    // Гусеницы шире логического корпуса на 6px. Центр не должен доходить
+    // до края: иначе часть танка оказывается вне карты, а прямой снаряд
+    // уходит за пределы поля до взрыва.
+    const halfVisualWidth = (PH.tankWidth + 6) / 2;
+    const newX = Math.max(halfVisualWidth, Math.min(MAP_W - 1 - halfVisualWidth, tank.x));
     if (newX !== tank.x) {
       tank.x = newX;
       result.moved = true;
