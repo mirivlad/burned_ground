@@ -9,8 +9,8 @@ const config = {
   height: window.CONSTANTS.MAP_HEIGHT,
   parent: 'canvas-wrapper',
   backgroundColor: '#020402',
-  pixelArt: true,
-  antialias: false,
+  pixelArt: false,
+  antialias: true,
   scene: [
     window.BootScene,
     window.GameScene,
@@ -23,9 +23,9 @@ const config = {
     height: window.CONSTANTS.MAP_HEIGHT
   },
   render: {
-    pixelArt: true,
-    antialias: false,
-    autoRound: true,
+    pixelArt: false,
+    antialias: true,
+    autoRound: false,
     preserveDrawingBuffer: true   // иначе WebGL-канвас чёрный на скриншотах
   }
 };

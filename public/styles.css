@@ -31,7 +31,7 @@ button {
 button:hover:not(:disabled) { background: #33ff66; color: #02120a; }
 button:disabled { opacity: 0.35; cursor: not-allowed; }
 
-input[type="text"] {
+input[type="text"], input[type="password"], input[type="number"] {
   background: #020402;
   border: 1px solid #33ff66;
   color: #9dffb0;
@@ -42,8 +42,8 @@ input[type="text"] {
   letter-spacing: 2px;
 }
 
-input[type="text"]:focus { outline: none; box-shadow: 0 0 10px rgba(51,255,102,0.35); }
-input[type="text"]::placeholder { color: #3a5a42; text-transform: uppercase; }
+input[type="text"]:focus, input[type="password"]:focus, input[type="number"]:focus { outline: none; box-shadow: 0 0 10px rgba(51,255,102,0.35); }
+input[type="text"]::placeholder, input[type="password"]::placeholder, input[type="number"]::placeholder { color: #63906d; text-transform: uppercase; }
 
 /* ============ ЭКРАН ВХОДА ============ */
 
@@ -65,7 +65,7 @@ input[type="text"]::placeholder { color: #3a5a42; text-transform: uppercase; }
   color: #9dffb0;
 }
 
-#entry-box { width: 560px; max-width: 94vw; }
+#entry-box { width: 620px; max-width: 94vw; max-height: 94vh; overflow-y: auto; }
 #room-box { width: 700px; max-width: 96vw; max-height: 94vh; overflow-y: auto; }
 
 #entry-title {
@@ -73,7 +73,7 @@ input[type="text"]::placeholder { color: #3a5a42; text-transform: uppercase; }
   color: #33ff66; text-shadow: 0 0 14px rgba(51,255,102,0.8); margin-bottom: 2px;
 }
 
-#entry-sub { text-align: center; color: #4a7a56; letter-spacing: 4px; font-size: 11px; margin-bottom: 18px; }
+#entry-sub { text-align: center; color: #8ccf9a; letter-spacing: 3px; font-size: 14px; margin-bottom: 18px; }
 
 .entry-row { display: flex; gap: 8px; margin-bottom: 10px; }
 .entry-row input { flex: 1; }
@@ -254,18 +254,19 @@ input[type="text"]::placeholder { color: #3a5a42; text-transform: uppercase; }
   font-family: 'Courier New', monospace;
 }
 
-#entry-hint { text-align: center; font-size: 10px; color: #3a5a42; margin-top: 12px; letter-spacing: 1px; }
+#entry-hint { text-align: center; font-size: 12px; color: #7bbd8a; margin-top: 12px; letter-spacing: 1px; }
 
 #entry-legal {
-  text-align: center; font-size: 10px; color: #2f4a37;
+  text-align: center; font-size: 12px; color: #7bbd8a;
   margin-top: 10px; padding-top: 8px; line-height: 1.6;
   border-top: 1px solid #14251a;
 }
-#entry-legal b { color: #3a5a42; }
-#entry-legal a { color: #4a7a56; text-decoration: underline; }
+#entry-legal b { color: #9dffb0; }
+#entry-legal a { color: #9dffb0; text-decoration: underline; }
 #entry-legal a:hover { color: #66ff66; }
+#entry-version { text-align: center; font-size: 12px; color: #ffd24a; margin-top: 8px; letter-spacing: 1px; }
 
-.lobby-label { font-size: 11px; color: #4a7a56; letter-spacing: 2px; margin: 8px 0 6px; }
+.lobby-label { font-size: 12px; color: #8ccf9a; letter-spacing: 2px; margin: 8px 0 6px; }
 
 /* Палитра цветов */
 #entry-colors { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -337,11 +338,11 @@ input[type="text"]::placeholder { color: #3a5a42; text-transform: uppercase; }
   min-width: 0;
   min-height: 0;
   background-color: #000;
-  display: flex; align-items: center; justify-content: center;
+  position: relative;
   overflow: hidden;
 }
 
-#gameCanvas { image-rendering: pixelated; image-rendering: crisp-edges; max-width: 100%; max-height: 100%; }
+#canvas-wrapper canvas { image-rendering: auto !important; max-width: 100%; max-height: 100%; }
 
 #sidebar {
   flex: 0 0 clamp(210px, 18vw, 260px); min-width: 0;
@@ -407,14 +408,14 @@ input[type="range"]::-webkit-slider-thumb {
 .input-hint { font-size: 10px; color: #4a6b52; text-align: center; margin-top: 4px; }
 
 .inventory-item {
-  display: flex; justify-content: space-between; padding: 4px; margin-bottom: 4px;
+  display: flex; align-items: center; gap: 7px; padding: 4px; margin-bottom: 4px;
   background-color: rgba(58,157,35,0.08); cursor: pointer; border: 1px solid transparent;
 }
 .inventory-item:hover { background-color: rgba(58,157,35,0.25); }
 .inventory-item.active { border: 1px solid #66ff66; background-color: rgba(58,157,35,0.3); }
 .inventory-item.out-of-stock { opacity: 0.3; cursor: not-allowed; }
-.weapon-name { color: #fff; }
-.weapon-count { color: #ffd700; }
+.weapon-name { color: #fff; flex: 1; }
+.weapon-count { color: #ffd700; margin-left: auto; }
 
 #money-display {
   text-align: center; font-size: 14px; color: #ffd700; margin-bottom: 8px;
@@ -444,15 +445,16 @@ input[type="range"]::-webkit-slider-thumb {
   padding: 10px;
   letter-spacing: 2px;
 }
+#shop-countdown { text-align: center; color: #ffd24a; font-size: 12px; margin: -2px 0 7px; letter-spacing: 1px; }
 
 #inventory-panel button, #game-actions-panel button { width: 100%; }
 #active-weapon {
-  min-height: 30px; margin-bottom: 7px; padding: 5px 6px;
+  min-height: 38px; margin-bottom: 7px; padding: 5px 6px;
   border: 1px solid #66ff66; background: rgba(51,255,102,0.12);
-  color: #ffffff; font-size: 11px; text-align: center; overflow: hidden;
-  text-overflow: ellipsis; white-space: nowrap;
+  color: #ffffff; font-size: 11px; display: flex; align-items: center; gap: 7px;
+  overflow: hidden;
 }
-#active-weapon .active-count { color: #ffd24a; margin-left: 6px; }
+#active-weapon .active-count { color: #ffd24a; margin-left: auto; }
 #btn-leave-game { color: #ff9999; border-color: #aa3333; }
 #btn-leave-game:hover { color: #fff; background: #8a2626; }
 
@@ -519,6 +521,7 @@ input[type="range"]::-webkit-slider-thumb {
 
 #shop-title { font-size: 20px; color: #33ff66; letter-spacing: 6px; font-weight: bold; }
 #shop-money { margin-left: auto; font-size: 20px; color: #ffd24a; letter-spacing: 2px; }
+#shop-countdown-modal { font-size: 12px; color: #ffd24a; white-space: nowrap; }
 #btn-close-shop { font-size: 10px; }
 
 #shop-grid {
@@ -534,7 +537,9 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 .shop-card .card-top { display: flex; justify-content: space-between; align-items: baseline; }
+.shop-card .weapon-card-top { align-items: center; gap: 8px; }
 .shop-card .card-name { color: #66ff66; font-weight: bold; font-size: 15px; letter-spacing: 1px; }
+.shop-card .card-price { margin-left: auto; }
 .shop-card .card-price { color: #ffd24a; font-size: 14px; }
 .shop-card .card-pack { color: #ff77ff; font-size: 10px; }
 .shop-card .card-desc { color: #8aa88f; font-size: 11px; line-height: 1.5; }
@@ -547,6 +552,16 @@ input[type="range"]::-webkit-slider-thumb {
 .shop-card.too-expensive .card-buy { cursor: not-allowed; }
 
 #shop-hint { margin-top: 12px; text-align: center; font-size: 10px; color: #4a7a56; letter-spacing: 1px; }
+
+.weapon-icon-svg {
+  width: 38px; height: 38px; flex: 0 0 38px;
+  fill: #66ff66; stroke: #d7ffe0; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
+  filter: drop-shadow(0 0 3px rgba(102,255,102,0.35));
+}
+.weapon-icon-svg .detail { fill: none; stroke: #051006; stroke-width: 3; }
+.weapon-icon-svg .cut { fill: #051006; stroke: none; }
+.inventory-item .weapon-icon-svg { width: 26px; height: 26px; flex-basis: 26px; }
+#active-weapon .weapon-icon-svg { width: 30px; height: 30px; flex-basis: 30px; }
 
 /* ============ ПАУЗА МЕЖДУ РАУНДАМИ ============ */
 

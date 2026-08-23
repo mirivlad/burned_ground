@@ -51,10 +51,10 @@ class InputHandler {
       switch (e.code) {
         // 0° = влево, 180° = вправо: стрелка ведет ствол в свою сторону
         case 'ArrowLeft':
-          this.setAngle(this.angle - step);
+          this.setAngle(this.angle - step, { user: true });
           break;
         case 'ArrowRight':
-          this.setAngle(this.angle + step);
+          this.setAngle(this.angle + step, { user: true });
           break;
         case 'ArrowUp':
           this.setPower(this.power + step);
@@ -76,7 +76,7 @@ class InputHandler {
     const powerSlider = document.getElementById('power-slider');
 
     if (angleSlider) {
-      angleSlider.addEventListener('input', (e) => this.setAngle(parseInt(e.target.value, 10)));
+      angleSlider.addEventListener('input', (e) => this.setAngle(parseInt(e.target.value, 10), { user: true }));
     }
 
     if (powerSlider) {
@@ -104,7 +104,7 @@ class InputHandler {
       });
     };
 
-    bind(angleInput, (v) => this.setAngle(v));
+    bind(angleInput, (v) => this.setAngle(v, { user: true }));
     bind(powerInput, (v) => this.setPower(v));
   }
 
@@ -122,15 +122,16 @@ class InputHandler {
     if (slider) slider.value = this.power;
   }
 
-  setAngle(angle) {
+  setAngle(angle, { user = false } = {}) {
     const value = Math.max(ANGLE_MIN, Math.min(ANGLE_MAX, Math.round(Number(angle))));
     if (!Number.isFinite(value)) return;
 
+    const delta = value - this.angle;
     this.angle = value;
     this.updateAngleDisplay();
     // Вращаем ствол сразу (в том числе при восстановлении угла в начале хода)
     if (this.onAngleChangeCallback) {
-      this.onAngleChangeCallback(this.angle);
+      this.onAngleChangeCallback(this.angle, { user, delta });
     }
   }
 

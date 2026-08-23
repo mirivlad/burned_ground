@@ -23,6 +23,7 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const { version } = require('./package.json');
 
 const { GAME, ROOM } = require('./shared/constants');
 const { Room } = require('./room');
@@ -361,6 +362,11 @@ app.get('/api/rooms', (req, res) => {
     .sort((a, b) => (b.freeHumanSlots - a.freeHumanSlots) || (b.players - a.players));
 
   res.json({ rooms: list });
+});
+
+// Версия от запущенного сервера, а не от закэшированного фронтенда.
+app.get('/api/version', (_req, res) => {
+  res.json({ version });
 });
 
 // Техническая сводка для мониторинга (включая приватные комнаты)

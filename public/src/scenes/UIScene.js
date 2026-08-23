@@ -22,6 +22,8 @@ class UIScene extends Phaser.Scene {
     this.maxRounds = 5;
     this.timerInterval = null;
     this.interroundInterval = null;
+    this.shopInterval = null;
+    this.shop = { open: false, closesAt: 0, round: 0 };
   }
 
   create() {
@@ -31,6 +33,7 @@ class UIScene extends Phaser.Scene {
     this.setupNetworkListeners();
     this.setupEventHandlers();
     this.initAccount();
+    this.loadGameVersion();
 
     this.showEntryScreen();
     this.renderColorPicker();
@@ -43,6 +46,18 @@ class UIScene extends Phaser.Scene {
   async initAccount() {
     const me = await window.network.fetchMe();
     if (me) this.showProfile(me.user, me.stats, me.matches);
+  }
+
+  async loadGameVersion() {
+    if (!this.entryVersion) return;
+    try {
+      const res = await fetch('/api/version');
+      if (!res.ok) throw new Error('version unavailable');
+      const data = await res.json();
+      this.entryVersion.textContent = `Версия: ${data.version}`;
+    } catch {
+      this.entryVersion.textContent = 'Версия: недоступна';
+    }
   }
 
   showProfile(user, stats, matches) {
@@ -202,6 +217,7 @@ class UIScene extends Phaser.Scene {
     this.entryColors = document.getElementById('entry-colors');
     this.entryReconnect = document.getElementById('entry-reconnect');
     this.entryError = document.getElementById('entry-error');
+    this.entryVersion = document.getElementById('entry-version');
 
     // Аккаунт
     this.authUsername = document.getElementById('auth-username');
@@ -240,6 +256,8 @@ class UIScene extends Phaser.Scene {
     this.inventoryModal = document.getElementById('inventory-modal');
     this.inventoryGrid = document.getElementById('inventory-grid');
     this.btnOpenShop = document.getElementById('btn-open-shop');
+    this.shopCountdown = document.getElementById('shop-countdown');
+    this.shopCountdownModal = document.getElementById('shop-countdown-modal');
     this.shopModal = document.getElementById('shop-modal');
     this.shopGrid = document.getElementById('shop-grid');
     this.shopMoney = document.getElementById('shop-money');
@@ -314,6 +332,7 @@ class UIScene extends Phaser.Scene {
     });
 
     net.on('room_state', (d) => this.applyRoomState(d));
+    net.on('shop_state', (d) => this.handleShopState(d));
     net.on('chat_message', (d) => this.appendChat(d));
     net.on('chat_history', (d) => {
       this.clearChat();
@@ -548,11 +567,12 @@ class UIScene extends Phaser.Scene {
       return false;
     });
 
-    window.inputHandler.setOnAngleChangeCallback((angle) => {
+    window.inputHandler.setOnAngleChangeCallback((angle, change) => {
       const gs = this.scene.get('GameScene');
       const myId = window.network.playerId;
       const tank = gs && myId ? gs.tanks[myId] : null;
       if (tank) tank.setAngle(angle);
+      if (change?.user && change.delta) window.sound?.turret(change.delta);
     });
   }
 
@@ -768,6 +788,7 @@ class UIScene extends Phaser.Scene {
 
   applyRoomState(state) {
     this.roomState = state;
+    if (state.shop) this.handleShopState(state.shop);
     this.roomCodeEl.textContent = state.roomId;
 
     const phaseLabels = {
@@ -966,6 +987,7 @@ class UIScene extends Phaser.Scene {
 
     const me = this.players[window.network.playerId];
     this.money = me ? me.money : 500;
+    this.handleShopState(snap.shop || { open: false, closesAt: 0, round: 0 });
 
     this.updateMoneyDisplay();
     this.updatePlayersList();
@@ -1004,6 +1026,7 @@ class UIScene extends Phaser.Scene {
     // Новый ход всегда снимает блокировку выстрела, чем бы ни кончился прошлый
     this.firePending = false;
     window.inputHandler?.unlockFire();
+    this.handleShopState({ open: false, closesAt: 0, round: this.round });
 
     const player = this.players[data.playerId];
     if (this.currentPlayerEl) {
@@ -1190,9 +1213,49 @@ class UIScene extends Phaser.Scene {
   // МАГАЗИН / ИНВЕНТАРЬ / СПИСКИ
   // ============================================
 
+  handleShopState(shop) {
+    this.shop = {
+      open: !!shop?.open,
+      closesAt: Number(shop?.closesAt) || 0,
+      round: Number(shop?.round) || this.round
+    };
+
+    if (!this.shop.open) this.closeShop();
+    this.renderShopCountdown();
+    this.updateShopDisplay();
+  }
+
+  renderShopCountdown() {
+    if (this.shopInterval) clearInterval(this.shopInterval);
+
+    const render = () => {
+      const left = Math.max(0, Math.ceil((this.shop.closesAt - Date.now()) / 1000));
+      const visible = this.shop.open && left > 0;
+      const text = visible ? `МАГАЗИН: ${left}с` : '';
+
+      this.btnOpenShop?.classList.toggle('hidden', !visible);
+      this.btnOpenShop?.toggleAttribute('disabled', !visible);
+      this.shopCountdown?.classList.toggle('hidden', !visible);
+      this.shopCountdownModal?.classList.toggle('hidden', !visible);
+      if (this.shopCountdown) this.shopCountdown.textContent = text;
+      if (this.shopCountdownModal) this.shopCountdownModal.textContent = text;
+
+      if (!visible && this.shop.open) this.closeShop();
+    };
+
+    render();
+    if (this.shop.open && this.shop.closesAt > Date.now()) {
+      this.shopInterval = setInterval(render, 250);
+    }
+  }
+
   openShop() {
     if (!this.shopModal) return;
     if (window.network.isSpectator()) return;
+    if (!this.shop.open || this.shop.closesAt <= Date.now()) {
+      this.showMessage('Магазин доступен только перед первым ходом раунда');
+      return;
+    }
     this.shopModal.classList.add('visible');
     this.updateShopDisplay();
     window.sound?.click();
@@ -1225,7 +1288,8 @@ class UIScene extends Phaser.Scene {
 
       return `
         <div class="shop-card" data-weapon="${weapon.id}">
-          <div class="card-top">
+          <div class="card-top weapon-card-top">
+            ${window.WeaponPresentation.weaponIconSvg(weapon.presentation?.icon)}
             <span class="card-name">${weapon.name} ${pack}</span>
             <span class="card-price">$${weapon.price}</span>
           </div>
@@ -1290,6 +1354,8 @@ class UIScene extends Phaser.Scene {
       if (!goods) return;
 
       card.classList.toggle('too-expensive', goods.price > this.money);
+      const buyButton = card.querySelector('.card-buy');
+      if (buyButton) buyButton.disabled = !this.shop.open || goods.price > this.money;
 
       const owned = weapon
         ? (this.inventory[weapon.id] || 0)
@@ -1322,6 +1388,7 @@ class UIScene extends Phaser.Scene {
 
       return `
         <div class="inventory-item ${isActive} ${isOutOfStock}" data-weapon="${weaponId}">
+          ${window.WeaponPresentation.weaponIconSvg(weapon.presentation?.icon)}
           <span class="weapon-name">${weapon.name}</span>
           <span class="weapon-count">${countText}</span>
         </div>
@@ -1379,7 +1446,7 @@ class UIScene extends Phaser.Scene {
     }
     const count = weapon.infinite ? '∞' : String(this.inventory[weaponId] || 0);
     this.activeWeaponEl.innerHTML =
-      `<span>${escapeHtml(weapon.name)}</span><span class="active-count">×${count}</span>`;
+      `${window.WeaponPresentation.weaponIconSvg(weapon.presentation?.icon)}<span>${escapeHtml(weapon.name)}</span><span class="active-count">×${count}</span>`;
   }
 
   selectWeapon(weaponId) {

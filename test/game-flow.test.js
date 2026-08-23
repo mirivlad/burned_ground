@@ -13,6 +13,7 @@ const path = require('node:path');
 const { io } = require('socket.io-client');
 const { GAME } = require('../shared/constants');
 const { getWeapon } = require('../shared/weapons');
+const { version } = require('../package.json');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.BG_TEST_PORT || 4100);
@@ -88,6 +89,12 @@ test.after(async () => {
   if (server) server.kill();
   await wait(300);
   fs.rmSync(DATA_DIR, { recursive: true, force: true });
+});
+
+test('сервер отдает версию запущенной игры', async () => {
+  const res = await fetch(`${URL}/api/version`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { version });
 });
 
 test('настройки комнаты применяются и зажимаются по границам', async () => {

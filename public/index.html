@@ -65,6 +65,7 @@
         Свободное ПО под AGPL-3.0 &middot;
         <a href="https://github.com/mirivlad/burned_ground" target="_blank" rel="noopener">исходный код</a>
       </div>
+      <div id="entry-version" aria-live="polite">Версия: …</div>
     </div>
   </div>
 
@@ -122,9 +123,7 @@
 
   <!-- ИГРОВОЙ ЭКРАН -->
   <div id="game-container">
-    <div id="canvas-wrapper">
-      <canvas id="gameCanvas"></canvas>
-    </div>
+    <div id="canvas-wrapper"></div>
 
     <div id="sidebar">
       <div id="players-panel">
@@ -163,6 +162,7 @@
       <div id="shop-panel">
         <h2>Магазин</h2>
         <div id="money-display">Деньги: $<span id="money-value">500</span></div>
+        <div id="shop-countdown" class="hidden" aria-live="polite"></div>
         <button id="btn-open-shop">МАГАЗИН [B]</button>
       </div>
 
@@ -213,10 +213,11 @@
       <div id="shop-header">
         <span id="shop-title">АРСЕНАЛ</span>
         <span id="shop-money">$500</span>
+        <span id="shop-countdown-modal" class="hidden" aria-live="polite"></span>
         <button id="btn-close-shop">ЗАКРЫТЬ [ESC]</button>
       </div>
       <div id="shop-grid"></div>
-      <div id="shop-hint">Покупать можно во время матча между выстрелами</div>
+      <div id="shop-hint">Магазин открыт только до первого хода раунда</div>
     </div>
   </div>
 
@@ -258,6 +259,7 @@
   <script src="src/utils/Network.js"></script>
   <script src="src/utils/InputHandler.js"></script>
   <script src="src/utils/Sound.js"></script>
+  <script src="src/utils/WeaponPresentation.js"></script>
   <script src="src/objects/Sky.js"></script>
   <script src="src/objects/Tank.js"></script>
   <script src="src/objects/Terrain.js"></script>
