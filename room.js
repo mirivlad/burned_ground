@@ -1313,7 +1313,14 @@ class Room {
     const startY = tank.y - PHYSICS.tankHeight;
 
     const trajectory = calculateProjectileTrajectory({
-      startX, startY, angle, power, wind: this.wind, heights: this.terrain
+      startX,
+      startY,
+      angle,
+      power,
+      wind: this.wind,
+      heights: this.terrain,
+      tanks: this.tanks,
+      shooterId: playerId
     });
 
     const impact = trajectory[trajectory.length - 1];
@@ -1332,7 +1339,16 @@ class Room {
     };
 
     if (weapon.effect === 'mirv') {
-      const m = simulateMirv({ startX, startY, angle, power, wind: this.wind, heights: this.terrain });
+      const m = simulateMirv({
+        startX,
+        startY,
+        angle,
+        power,
+        wind: this.wind,
+        heights: this.terrain,
+        tanks: this.tanks,
+        shooterId: playerId
+      });
       special = {
         type: 'mirv',
         main: m.main,
@@ -1407,6 +1423,7 @@ class Room {
       startX,
       startY,
       weaponId,
+      trajectory,
       trajectoryDurationMs: projectileFlightMs(trajectory.length),
       flightMs,
       special

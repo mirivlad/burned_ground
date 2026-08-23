@@ -408,11 +408,14 @@ class GameScene extends Phaser.Scene {
       return;
     }
 
-    // ==== Обычный снаряд: локальный пересчет траектории ====
+    // ==== Обычный снаряд: серверная авторитетная траектория ====
+    // Fallback оставлен для совместимости с уже открытым клиентом старой версии.
     const heights = this.terrain ? this.terrain.heights : null;
-    const trajectory = window.SharedPhysics.calculateProjectileTrajectory({
-      startX, startY, angle, power, wind, heights
-    });
+    const trajectory = Array.isArray(data.trajectory) && data.trajectory.length >= 2
+      ? data.trajectory
+      : window.SharedPhysics.calculateProjectileTrajectory({
+        startX, startY, angle, power, wind, heights
+      });
 
     if (!trajectory || trajectory.length < 2) return;
 

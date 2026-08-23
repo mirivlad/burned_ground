@@ -53,7 +53,94 @@
     return Math.hypot(impactX - nearestX, impactY - nearestY);
   }
 
-  function calculateProjectileTrajectory({ startX, startY, angle, power, wind, heights }) {
+  function tankBounds(tank) {
+    const halfWidth = PH.tankWidth / 2;
+    return {
+      left: tank.x - halfWidth,
+      right: tank.x + halfWidth,
+      top: tank.y - PH.tankHeight,
+      bottom: tank.y
+    };
+  }
+
+  function pointInTank(point, tank) {
+    const bounds = tankBounds(tank);
+    return point.x >= bounds.left && point.x <= bounds.right &&
+      point.y >= bounds.top && point.y <= bounds.bottom;
+  }
+
+  /**
+   * Первое пересечение отрезка с прямоугольным хитбоксом танка.
+   * Проверяется весь путь между физическими тиками, поэтому быстрый снаряд
+   * не может визуально пролететь сквозь корпус.
+   */
+  function segmentTankIntersection(from, to, tank) {
+    const bounds = tankBounds(tank);
+    let enter = 0;
+    let exit = 1;
+
+    for (const axis of [
+      { origin: from.x, delta: to.x - from.x, min: bounds.left, max: bounds.right },
+      { origin: from.y, delta: to.y - from.y, min: bounds.top, max: bounds.bottom }
+    ]) {
+      if (Math.abs(axis.delta) < 1e-9) {
+        if (axis.origin < axis.min || axis.origin > axis.max) return null;
+        continue;
+      }
+
+      let near = (axis.min - axis.origin) / axis.delta;
+      let far = (axis.max - axis.origin) / axis.delta;
+      if (near > far) [near, far] = [far, near];
+      enter = Math.max(enter, near);
+      exit = Math.min(exit, far);
+      if (enter > exit) return null;
+    }
+
+    if (exit < 0 || enter > 1) return null;
+    const t = Math.max(0, enter);
+    return {
+      t,
+      x: from.x + (to.x - from.x) * t,
+      y: from.y + (to.y - from.y) * t,
+      tankId: tank.playerId
+    };
+  }
+
+  /** Первое пересечение отрезка с колонками грунта с точностью до пикселя. */
+  function segmentTerrainIntersection(from, to, heights) {
+    if (!heights) return null;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
+
+    for (let step = 1; step <= steps; step++) {
+      const t = step / steps;
+      const x = from.x + dx * t;
+      const y = from.y + dy * t;
+      const xi = Math.floor(x);
+      if (xi < 0 || xi >= heights.length) continue;
+      if (y >= heights[xi]) return { t, x, y: heights[xi] };
+    }
+
+    return null;
+  }
+
+  function firstSegmentImpact(from, to, { heights, tanks, shooterId, shooterCleared }) {
+    let first = segmentTerrainIntersection(from, to, heights);
+
+    for (const tank of tanks || []) {
+      if (!tank || tank.isAlive === false) continue;
+      if (tank.playerId === shooterId && !shooterCleared) continue;
+      const hit = segmentTankIntersection(from, to, tank);
+      if (hit && (!first || hit.t < first.t)) first = hit;
+    }
+
+    return first;
+  }
+
+  function calculateProjectileTrajectory({
+    startX, startY, angle, power, wind, heights, tanks = [], shooterId = null
+  }) {
     const trajectory = [];
 
     const angleRad = (angle * Math.PI) / 180;
@@ -64,6 +151,7 @@
 
     let x = startX;
     let y = startY;
+    let shooterCleared = !shooterId;
 
     for (let i = 0; i < PH.maxTrajectoryTicks; i++) {
       trajectory.push({ x, y });
@@ -73,8 +161,22 @@
       const xi = Math.floor(x);
       if (heights && xi >= 0 && xi < heights.length && y >= heights[xi]) break;
 
-      x += vx;
-      y += vy;
+      if (!shooterCleared) {
+        const shooter = tanks.find(t => t.playerId === shooterId);
+        shooterCleared = !shooter || !pointInTank({ x, y }, shooter);
+      }
+
+      const next = { x: x + vx, y: y + vy };
+      const impact = firstSegmentImpact({ x, y }, next, {
+        heights, tanks, shooterId, shooterCleared
+      });
+      if (impact) {
+        trajectory.push({ x: impact.x, y: impact.y });
+        break;
+      }
+
+      x = next.x;
+      y = next.y;
       vy += PH.gravity;
       vx += wind * PH.windCoeff;
     }
@@ -217,7 +319,9 @@
    * сервер и клиент анимируют одинаково.
    * @returns {{apexTicks:number, main:[], warheads:{trajectory:[], impact:{x,y}}[]}}
    */
-  function simulateMirv({ startX, startY, angle, power, wind, heights }) {
+  function simulateMirv({
+    startX, startY, angle, power, wind, heights, tanks = [], shooterId = null
+  }) {
     const angleRad = (angle * Math.PI) / 180;
     const speed = speedFromPower(power);
 
@@ -228,6 +332,7 @@
     let y = startY;
     const main = [];
     let apexTicks = 0;
+    let shooterCleared = !shooterId;
 
     // Полет до апекса (vy >= 0)
     for (let t = 0; t < PH.maxTrajectoryTicks; t++) {
@@ -239,8 +344,25 @@
 
       if (vy >= 0 && t > 0) { apexTicks = t; break; } // апекс
 
-      x += vx;
-      y += vy;
+      if (!shooterCleared) {
+        const shooter = tanks.find(tank => tank.playerId === shooterId);
+        shooterCleared = !shooter || !pointInTank({ x, y }, shooter);
+      }
+
+      const next = { x: x + vx, y: y + vy };
+      const impact = firstSegmentImpact({ x, y }, next, {
+        heights, tanks, shooterId, shooterCleared
+      });
+      if (impact) {
+        x = impact.x;
+        y = impact.y;
+        main.push(Math.round(x), Math.round(y));
+        apexTicks = t + 1;
+        break;
+      }
+
+      x = next.x;
+      y = next.y;
       vy += PH.gravity;
       vx += wind * PH.windCoeff;
       apexTicks = t + 1;
@@ -251,6 +373,8 @@
     for (const dv of [-2.5, 0, 2.5]) {
       let wx = x, wy = y, wvx = vx + dv, wvy = 0;
       const trajectory = [];
+      let warheadShooterCleared = !shooterId || !tanks.some(tank =>
+        tank.playerId === shooterId && pointInTank({ x: wx, y: wy }, tank));
 
       for (let t = 0; t < PH.maxTrajectoryTicks; t++) {
         trajectory.push(Math.round(wx), Math.round(wy));
@@ -259,8 +383,24 @@
         const xi = Math.floor(wx);
         if (heights && xi >= 0 && xi < heights.length && wy >= heights[xi]) break;
 
-        wx += wvx;
-        wy += wvy;
+        if (!warheadShooterCleared) {
+          const shooter = tanks.find(tank => tank.playerId === shooterId);
+          warheadShooterCleared = !shooter || !pointInTank({ x: wx, y: wy }, shooter);
+        }
+
+        const next = { x: wx + wvx, y: wy + wvy };
+        const impact = firstSegmentImpact({ x: wx, y: wy }, next, {
+          heights, tanks, shooterId, shooterCleared: warheadShooterCleared
+        });
+        if (impact) {
+          wx = impact.x;
+          wy = impact.y;
+          trajectory.push(Math.round(wx), Math.round(wy));
+          break;
+        }
+
+        wx = next.x;
+        wy = next.y;
         wvy += PH.gravity;
         wvx += wind * PH.windCoeff;
       }
@@ -275,6 +415,7 @@
     speedFromPower,
     projectileFlightMs,
     calculateProjectileTrajectory,
+    segmentTankIntersection,
     calculateExplosionDamage,
     distanceToTankHitbox,
     calculateFallDamage,
