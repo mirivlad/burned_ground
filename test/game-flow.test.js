@@ -230,7 +230,7 @@ test('чат доходит до всех, спам режется, постор
   assert.equal(received.length, beforeOutsider, 'посторонний в чужой чат не пишет');
 });
 
-test('магазин открыт перед первым ходом и сервер закрывает его до выстрела', async () => {
+test('магазин открыт перед матчем и каждому игроку в его первый ход раунда', async () => {
   assert.equal(GAME.initialShopTime, 30000, 'первый магазин длится 30 секунд по умолчанию');
 
   const host = await connect();
@@ -248,11 +248,15 @@ test('магазин открыт перед первым ходом и серв
   const shopOpened = once(host, 'shop_state', 12000);
   const shopClosed = eventWhen(host, 'shop_state', d => !d.open, 12000);
   const firstTurn = once(host, 'turn_start', 12000);
+  const firstTurnShop = eventWhen(host, 'shop_state', d => d.open && !!d.playerId, 12000);
+  const myTurn = eventWhen(host, 'turn_start', d => d.playerId === myId, 20000);
+  const myTurnShop = eventWhen(host, 'shop_state', d => d.open && d.playerId === myId, 20000);
   host.emit('start_match');
 
   const opened = await shopOpened;
   assert.ok(opened && opened.open, 'сервер должен открыть магазин перед первым ходом');
   assert.equal(opened.round, 1);
+  assert.equal(opened.playerId, null, 'общий магазин перед матчем не привязан к игроку');
   assert.ok(opened.closesAt > Date.now(), 'клиент получает абсолютный срок закрытия');
 
   const inventoryUpdate = once(host, 'inventory_update');
@@ -262,12 +266,26 @@ test('магазин открыт перед первым ходом и серв
   assert.equal(bought.inventory.missile, 2, 'покупка в открытом окне проходит');
 
   const closed = await shopClosed;
-  assert.ok(closed && !closed.open, 'магазин закрывается до первого хода');
-  assert.ok(await firstTurn, 'после закрытия начинается ход');
+  assert.ok(closed && !closed.open, 'общий магазин закрывается перед первым ходом');
+  const first = await firstTurn;
+  const scoped = await firstTurnShop;
+  assert.ok(first, 'после общего окна начинается ход');
+  assert.equal(scoped.playerId, first.playerId, 'магазин первого хода привязан к текущему игроку');
 
   const denied = once(host, 'error', 3000);
   host.emit('buy_weapon', { weaponId: 'heavy_shot' });
-  assert.match((await denied).message, /магазин/i, 'после первого хода покупка отклоняется сервером');
+  assert.match((await denied).message, /текущему игроку/i, 'чужим магазином пользоваться нельзя');
+
+  assert.ok(await myTurn, 'игрок должен получить собственный первый ход');
+  assert.equal((await myTurnShop).playerId, myId, 'в собственный первый ход магазин снова доступен');
+
+  const closedByShot = eventWhen(host, 'shop_state', d => !d.open, 3000);
+  host.emit('fire', { angle: 90, power: 0, weaponId: 'baby_missile' });
+  assert.ok(await closedByShot, 'выстрел закрывает магазин первого хода');
+
+  const deniedAfterShot = once(host, 'error', 3000);
+  host.emit('buy_weapon', { weaponId: 'heavy_shot' });
+  assert.match((await deniedAfterShot).message, /первый ход/i, 'после выстрела магазин уже недоступен');
 });
 
 test('щит поглощает урон, снаряжение применяется только в свой ход', async () => {

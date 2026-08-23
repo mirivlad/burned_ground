@@ -23,7 +23,7 @@ class UIScene extends Phaser.Scene {
     this.timerInterval = null;
     this.interroundInterval = null;
     this.shopInterval = null;
-    this.shop = { open: false, closesAt: 0, round: 0 };
+    this.shop = { open: false, closesAt: 0, round: 0, playerId: null };
   }
 
   create() {
@@ -1217,10 +1217,11 @@ class UIScene extends Phaser.Scene {
     this.shop = {
       open: !!shop?.open,
       closesAt: Number(shop?.closesAt) || 0,
-      round: Number(shop?.round) || this.round
+      round: Number(shop?.round) || this.round,
+      playerId: shop?.playerId || null
     };
 
-    if (!this.shop.open) this.closeShop();
+    if (!this.localShopEligible()) this.closeShop();
     this.renderShopCountdown();
     this.updateShopDisplay();
   }
@@ -1230,7 +1231,7 @@ class UIScene extends Phaser.Scene {
 
     const render = () => {
       const left = Math.max(0, Math.ceil((this.shop.closesAt - Date.now()) / 1000));
-      const visible = this.shop.open && left > 0;
+      const visible = this.localShopEligible() && left > 0;
       const text = visible ? `МАГАЗИН: ${left}с` : '';
 
       this.btnOpenShop?.classList.toggle('hidden', !visible);
@@ -1252,8 +1253,8 @@ class UIScene extends Phaser.Scene {
   openShop() {
     if (!this.shopModal) return;
     if (window.network.isSpectator()) return;
-    if (!this.shop.open || this.shop.closesAt <= Date.now()) {
-      this.showMessage('Магазин доступен только перед первым ходом раунда');
+    if (!this.localShopEligible() || this.shop.closesAt <= Date.now()) {
+      this.showMessage('Магазин доступен перед матчем и в ваш первый ход каждого раунда');
       return;
     }
     this.shopModal.classList.add('visible');
@@ -1263,6 +1264,11 @@ class UIScene extends Phaser.Scene {
 
   closeShop() {
     this.shopModal?.classList.remove('visible');
+  }
+
+  localShopEligible() {
+    return this.shop.open &&
+      (!this.shop.playerId || this.shop.playerId === window.network.playerId);
   }
 
   setupShop() {
@@ -1355,7 +1361,7 @@ class UIScene extends Phaser.Scene {
 
       card.classList.toggle('too-expensive', goods.price > this.money);
       const buyButton = card.querySelector('.card-buy');
-      if (buyButton) buyButton.disabled = !this.shop.open || goods.price > this.money;
+      if (buyButton) buyButton.disabled = !this.localShopEligible() || goods.price > this.money;
 
       const owned = weapon
         ? (this.inventory[weapon.id] || 0)

@@ -69,3 +69,29 @@ test('видимое прямое попадание Baby Missile наносит
   room.destroyed = true;
   room.clearTimers();
 });
+
+test('самоповреждение снимает щит и HP, но не приносит денег или убийство', () => {
+  const { room, events } = combatRoom();
+  const self = room.players.shooter;
+  self.money = 250;
+  self.shield = 10;
+
+  room.damagePlayer('shooter', 20, 'shooter', 'explosion');
+  assert.equal(self.shield, 0);
+  assert.equal(self.hp, 90);
+  assert.ok(events.some(e => e.event === 'shield_hit' && e.data.absorbed === 10));
+  assert.equal(self.money, 250);
+  assert.equal(self.roundEarned, 0);
+  assert.equal(self.totalEarned, 0);
+  assert.equal(self.kills, 0);
+
+  room.damagePlayer('shooter', 200, 'shooter', 'explosion');
+  assert.equal(self.isAlive, false);
+  assert.equal(self.money, 250);
+  assert.equal(self.roundEarned, 0);
+  assert.equal(self.totalEarned, 0);
+  assert.equal(self.kills, 0);
+
+  room.destroyed = true;
+  room.clearTimers();
+});
