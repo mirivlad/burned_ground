@@ -42,6 +42,7 @@
     roundsInMatch: 5,
     turnTimeLimit: 60000,            // ровно 1 минута на выстрел
     initialShopTime: 30000,          // 30 секунд магазина перед первым ходом матча
+    roundResultDelayMs: 2000,        // дать взрывам закончиться до таблицы раунда
     roundPauseTime: 8000,
     interRoundTime: 20000,           // пауза между раундами: хост меняет слоты ботов
     startingMoney: 500,

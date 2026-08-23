@@ -81,7 +81,7 @@ class Room {
     this.turnStartTime = 0;
     this.shopOpen = false;
     this.shopClosesAt = 0;
-    this.timers = { turn: null, resolve: null, round: null, match: null, bot: null, shop: null };
+    this.timers = { turn: null, resolve: null, round: null, roundResult: null, match: null, bot: null, shop: null };
   }
 
   // ============================================
@@ -1054,44 +1054,50 @@ class Room {
       }
     }
 
-    this.emit('round_end', {
-      round: this.round,
-      winnerId,
-      stats: this.playerOrderIds().map(pid => {
-        const p = this.players[pid];
-        return { playerId: pid, name: p.name, hp: p.hp, kills: p.kills, roundEarned: p.roundEarned, isAlive: p.isAlive };
-      })
-    });
-    this.emitPlayers();
-    this.emitRoomState();
-
     const isLast = this.round >= this.config.rounds;
-    this.emit('inter_round', {
-      nextRoundIn: isLast ? GAME.roundPauseTime : GAME.interRoundTime,
-      isLastRound: isLast,
-      canEditSlots: !isLast
-    });
 
-    if (!isLast) this.openShopWindow(GAME.interRoundTime);
+    // Эффект последнего взрыва еще виден на клиенте: не заслоняем его
+    // таблицей результатов и не запускаем магазин до истечения паузы.
+    this.setTimer('roundResult', () => {
+      if (this.destroyed || this.phase !== 'interRound') return;
 
-    this.setTimer('round', () => {
-      if (this.destroyed) return;
-      if (this.phase !== 'interRound') return;
+      this.emit('round_end', {
+        round: this.round,
+        winnerId,
+        stats: this.playerOrderIds().map(pid => {
+          const p = this.players[pid];
+          return { playerId: pid, name: p.name, hp: p.hp, kills: p.kills, roundEarned: p.roundEarned, isAlive: p.isAlive };
+        })
+      });
+      this.emitPlayers();
+      this.emitRoomState();
 
-      // Применяем смены слотов: новых ботов спавнит beginRound через startNewRound
-      if (this.round < this.config.rounds) {
-        const participants = this.playerOrderIds();
-        if (participants.length < GAME.minPlayers) {
+      this.emit('inter_round', {
+        nextRoundIn: isLast ? GAME.roundPauseTime : GAME.interRoundTime,
+        isLastRound: isLast,
+        canEditSlots: !isLast
+      });
+
+      if (!isLast) this.openShopWindow(GAME.interRoundTime);
+
+      this.setTimer('round', () => {
+        if (this.destroyed || this.phase !== 'interRound') return;
+
+        // Применяем смены слотов: новых ботов спавнит beginRound через startNewRound
+        if (this.round < this.config.rounds) {
+          const participants = this.playerOrderIds();
+          if (participants.length < GAME.minPlayers) {
+            this.endMatch();
+            return;
+          }
+          this.closeShopWindow();
+          this.phase = 'playing';
+          this.startNewRound();
+        } else {
           this.endMatch();
-          return;
         }
-        this.closeShopWindow();
-        this.phase = 'playing';
-        this.startNewRound();
-      } else {
-        this.endMatch();
-      }
-    }, isLast ? GAME.roundPauseTime : GAME.interRoundTime);
+      }, isLast ? GAME.roundPauseTime : GAME.interRoundTime);
+    }, GAME.roundResultDelayMs);
   }
 
   endMatch() {
