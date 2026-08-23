@@ -6,7 +6,7 @@
 const crypto = require('crypto');
 
 const {
-  MAP_WIDTH, PHYSICS, GAME, ECONOMY, ROOM, CHAT, SETTINGS_LIMITS, PALETTE, BOT
+  MAP_WIDTH, PHYSICS, GAME, ECONOMY, ROOM, CHAT, SETTINGS_LIMITS, PALETTE, BOT, POWER
 } = require('./shared/constants');
 const { getWeapon, BASE_WEAPON_ID } = require('./shared/weapons');
 const { getItem } = require('./shared/items');
@@ -371,7 +371,7 @@ class Room {
       shield: 0,                       // остаток прочности активного щита
       activeWeaponId: BASE_WEAPON_ID,
       angle: 90,
-      power: 70,
+      power: 700,
       isAlive: true,
       connected: true,
       kills: 0,
@@ -395,7 +395,7 @@ class Room {
       shield: 0,
       activeWeaponId: BASE_WEAPON_ID,
       angle: 90,
-      power: 70,
+      power: 700,
       isAlive: true,
       connected: true,
       kills: 0,
@@ -1310,7 +1310,7 @@ class Room {
     const weapon = getWeapon(weaponId);
 
     angle = Math.max(0, Math.min(180, Number(angle) || 0));
-    power = Math.max(0, Math.min(100, Number(power) || 0));
+    power = Math.max(POWER.min, Math.min(POWER.max, Number(power) || 0));
 
     // Отказ обязан дойти до клиента: он держит выстрел заблокированным
     // до ответа сервера, иначе игрок остается без хода до конца таймера
@@ -1865,7 +1865,7 @@ class Room {
     const nextAngle = Math.round(Number(angle));
     const nextPower = Math.round(Number(power));
     if (Number.isFinite(nextAngle)) p.angle = Math.max(0, Math.min(180, nextAngle));
-    if (Number.isFinite(nextPower)) p.power = Math.max(0, Math.min(100, nextPower));
+    if (Number.isFinite(nextPower)) p.power = Math.max(POWER.min, Math.min(POWER.max, nextPower));
 
     this.emit('aim_update', { playerId, angle: p.angle, power: p.power });
   }

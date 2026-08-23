@@ -1000,7 +1000,7 @@ class UIScene extends Phaser.Scene {
     this.remoteInventories = {};
     this.sharedModal = null;
     (data.players || []).forEach(p => {
-      this.players[p.id] = { ...p, angle: p.angle ?? 90, power: p.power ?? 70 };
+      this.players[p.id] = { ...p, angle: p.angle ?? 90, power: p.power ?? 700 };
     });
 
     this.maxRounds = data.rounds || 5;
@@ -1094,7 +1094,7 @@ class UIScene extends Phaser.Scene {
     const ih = window.inputHandler;
     if (ih && this.isMyTurn && player) {
       ih.setAngle(player.angle ?? 90);
-      ih.setPower(player.power ?? 70);
+      ih.setPower(player.power ?? 700);
     }
 
     this.startTimer(data.timeRemaining);
@@ -1154,7 +1154,7 @@ class UIScene extends Phaser.Scene {
     const weaponId = player.activeWeaponId ||
       this.remoteInventories[player.id]?.activeWeaponId || 'baby_missile';
     const weapon = window.WEAPONS?.[weaponId];
-    if (this.observedPower) this.observedPower.textContent = `Мощность ${player.name}: ${player.power ?? 70}%`;
+    if (this.observedPower) this.observedPower.textContent = `Мощность ${player.name}: ${player.power ?? 700} / 1000`;
     if (this.observedWeapon) this.observedWeapon.textContent = `Оружие: ${weapon?.name || weaponId}`;
   }
 

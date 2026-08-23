@@ -7,14 +7,14 @@
 const ANGLE_MIN = 0;
 const ANGLE_MAX = 180;
 const POWER_MIN = 0;
-const POWER_MAX = 100;
+const POWER_MAX = 1000;
 
 class InputHandler {
   constructor(scene) {
     this.scene = scene;
     this.keys = {};
     this.angle = 90;
-    this.power = 70;
+    this.power = 700;
     this.onFireCallback = null;
     this.onAngleChangeCallback = null;
     this.onAimChangeCallback = null;

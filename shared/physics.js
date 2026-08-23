@@ -22,12 +22,12 @@
    */
   /**
    * Скорость снаряда пропорциональна мощности: 0 — снаряд падает под ноги,
-   * 100 — максимальная дальность. Раньше при нулевой мощности снаряд все
+   * 1000 — максимальная дальность. Раньше при нулевой мощности снаряд все
    * равно улетал с базовой скоростью 15, и ближний навес был невозможен.
    */
   function speedFromPower(power) {
-    const p = Math.max(0, Math.min(100, Number(power) || 0));
-    return Math.max(PH.projectileMinSpeed, (p / 100) * PH.projectileMaxSpeed);
+    const p = Math.max(C.POWER.min, Math.min(C.POWER.max, Number(power) || 0));
+    return Math.max(PH.projectileMinSpeed, (p / C.POWER.max) * PH.projectileMaxSpeed);
   }
 
   /**

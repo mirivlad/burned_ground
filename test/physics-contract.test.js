@@ -4,12 +4,14 @@ const assert = require('node:assert/strict');
 const {
   MAP_WIDTH,
   MAP_HEIGHT,
-  PHYSICS
+  PHYSICS,
+  POWER
 } = require('../shared/constants');
 const {
   calculateProjectileTrajectory,
   projectileFlightMs,
-  distanceToTankHitbox
+  distanceToTankHitbox,
+  speedFromPower
 } = require('../shared/physics');
 
 function flatTerrain(height = 600) {
@@ -18,6 +20,12 @@ function flatTerrain(height = 600) {
 
 test('длительность полета берется из единого шага анимации', () => {
   assert.equal(projectileFlightMs(10), 9 * PHYSICS.projectileStepMs);
+});
+
+test('шкала мощности 1000 сохраняет прежнее максимальное усилие', () => {
+  assert.equal(POWER.max, 1000);
+  assert.equal(speedFromPower(500), PHYSICS.projectileMaxSpeed / 2);
+  assert.equal(speedFromPower(1000), PHYSICS.projectileMaxSpeed);
 });
 
 test('прямое попадание в силуэт танка имеет нулевую дистанцию', () => {
@@ -44,7 +52,7 @@ test('ветер силой 8 остается поправкой, а не пе�
     startX: 1000,
     startY: 500,
     angle: 45,
-    power: 30,
+    power: 300,
     wind: 0,
     heights: terrain
   });
@@ -52,7 +60,7 @@ test('ветер силой 8 остается поправкой, а не пе�
     startX: 1000,
     startY: 500,
     angle: 45,
-    power: 30,
+    power: 300,
     wind: 8,
     heights: terrain
   });

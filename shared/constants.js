@@ -17,7 +17,7 @@
   const PHYSICS = {
     gravity: 0.3,                    // ускорение снаряда, px/тик² (тик = 1 кадр ~16мс)
     windCoeff: 0.005,                // влияние ветра на снаряд: корректировка, не замена прицеливания
-    projectileMaxSpeed: 35,          // скорость при мощности 100
+    projectileMaxSpeed: 35,          // скорость при мощности 1000
     projectileMinSpeed: 0.5,         // при мощности 0 снаряд падает под ноги (как в классике)
     projectileStepMs: 22,            // один тик полета на сервере и клиенте
     tickMs: 50,                      // шаг серверной физики танков
@@ -112,7 +112,7 @@
   };
 
   const ANGLE = { min: 0, max: 180 };   // 0° = влево, 90° = вверх, 180° = вправо
-  const POWER = { min: 0, max: 100 };
+  const POWER = { min: 0, max: 1000 };
 
   const CONSTANTS = {
     MAP_WIDTH,

@@ -26,13 +26,13 @@ function combatRoom() {
     shooter: {
       id: 'shooter', name: 'shooter', hp: 100, shield: 0, isAlive: true,
       inventory: { baby_missile: 1 }, items: {}, activeWeaponId: 'baby_missile',
-      angle: 90, power: 70, money: 0, kills: 0, roundWins: 0,
+      angle: 90, power: 700, money: 0, kills: 0, roundWins: 0,
       roundEarned: 0, totalEarned: 0
     },
     target: {
       id: 'target', name: 'target', hp: 100, shield: 0, isAlive: true,
       inventory: { baby_missile: 1 }, items: {}, activeWeaponId: 'baby_missile',
-      angle: 90, power: 70, money: 0, kills: 0, roundWins: 0,
+      angle: 90, power: 700, money: 0, kills: 0, roundWins: 0,
       roundEarned: 0, totalEarned: 0
     }
   };
@@ -49,7 +49,7 @@ function combatRoom() {
 test('видимое прямое попадание Baby Missile наносит полные 10 урона', () => {
   const { room, events } = combatRoom();
 
-  room.handleFire('shooter', { angle: 99, power: 55, weaponId: 'baby_missile' });
+  room.handleFire('shooter', { angle: 99, power: 550, weaponId: 'baby_missile' });
 
   const explosion = events.find(e => e.event === 'explosion')?.data;
   const shot = events.find(e => e.event === 'shot')?.data;

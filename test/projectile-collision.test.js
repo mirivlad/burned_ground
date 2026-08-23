@@ -18,7 +18,7 @@ test('быстрый снаряд останавливается на перес
     startX: 100,
     startY: 584,
     angle: 99,
-    power: 55,
+    power: 550,
     wind: 0,
     heights: flatTerrain(),
     tanks: [{ playerId: 'target', x: 500, y: 600 }],
@@ -42,7 +42,7 @@ test('попадание в грунт заканчивается на види�
     startX: 100,
     startY: 584,
     angle: 99,
-    power: 55,
+    power: 550,
     wind: 0,
     heights: flatTerrain()
   });
@@ -63,7 +63,7 @@ test('после вылета снаряд может вернуться в хи
     startX: 100,
     startY: 584,
     angle: 90,
-    power: 25,
+    power: 250,
     wind: 0,
     heights: flatTerrain(),
     tanks: [shooter],
@@ -85,7 +85,7 @@ test('боеголовка MIRV останавливается на хитбок
     startX: 200,
     startY: 584,
     angle: 100,
-    power: 50,
+    power: 500,
     wind: 0,
     heights: flatTerrain(),
     tanks: [

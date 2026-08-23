@@ -5,7 +5,7 @@
 
 const { calculateProjectileTrajectory } = require('./shared/physics');
 const { WEAPONS, BASE_WEAPON_ID } = require('./shared/weapons');
-const { BOT } = require('./shared/constants');
+const { BOT, POWER } = require('./shared/constants');
 
 /**
  * Поиск прицельного решения: сетка по углу/мощности + локальное уточнение.
@@ -28,7 +28,7 @@ function solveShot(heights, wind, from, target) {
 
   // Грубая сетка
   for (let a = 5; a <= 175; a += 2) {
-    for (let p = 15; p <= 100; p += 3) {
+    for (let p = POWER.max * 0.15; p <= POWER.max; p += POWER.max * 0.03) {
       const r = sim(a, p);
       if (!best || r.dist < best.dist) best = { angle: a, power: p, dist: r.dist, impact: r.imp };
     }
@@ -38,15 +38,15 @@ function solveShot(heights, wind, from, target) {
   const a0 = best.angle, p0 = best.power;
   for (let a = a0 - 2; a <= a0 + 2; a += 0.5) {
     if (a < 1 || a > 179) continue;
-    for (let p = p0 - 3; p <= p0 + 3; p += 1) {
-      if (p < 5 || p > 100) continue;
+    for (let p = p0 - POWER.max * 0.03; p <= p0 + POWER.max * 0.03; p += POWER.max * 0.01) {
+      if (p < POWER.max * 0.05 || p > POWER.max) continue;
       const r = sim(a, p);
       if (r.dist < best.dist) best = { angle: a, power: p, dist: r.dist, impact: r.imp };
     }
   }
 
   best.angle = Math.max(0, Math.min(180, Math.round(best.angle)));
-  best.power = Math.max(0, Math.min(100, Math.round(best.power)));
+  best.power = Math.max(POWER.min, Math.min(POWER.max, Math.round(best.power)));
   return best;
 }
 
@@ -62,7 +62,7 @@ function decideShot({ difficulty, heights, wind, selfTank, selfHp, enemyTanks, m
   // Цель: ближайший живой противник
   const enemies = enemyTanks.filter(t => t.playerId !== selfTank.playerId);
   if (enemies.length === 0) {
-    return { angle: 90, power: 50, weaponId: BASE_WEAPON_ID };
+    return { angle: 90, power: POWER.max / 2, weaponId: BASE_WEAPON_ID };
   }
   const target = enemies.reduce((best, t) =>
     Math.abs(t.x - selfTank.x) < Math.abs(best.x - selfTank.x) ? t : best
@@ -80,7 +80,7 @@ function decideShot({ difficulty, heights, wind, selfTank, selfHp, enemyTanks, m
       : 10 + Math.floor(Math.random() * 75);
     return {
       angle,
-      power: 30 + Math.floor(Math.random() * 70),
+      power: Math.round(POWER.max * (0.3 + Math.random() * 0.7)),
       weaponId: BASE_WEAPON_ID
     };
   }
@@ -91,8 +91,8 @@ function decideShot({ difficulty, heights, wind, selfTank, selfHp, enemyTanks, m
   const angle = Math.max(0, Math.min(180,
     Math.round(solution.angle + (Math.random() * 2 - 1) * noise.angle)
   ));
-  const power = Math.max(0, Math.min(100,
-    Math.round(solution.power + (Math.random() * 2 - 1) * noise.power)
+  const power = Math.max(POWER.min, Math.min(POWER.max,
+    Math.round(solution.power + (Math.random() * 2 - 1) * noise.power * (POWER.max / 100))
   ));
 
   // Выбор оружия: покупки происходят только в серверном окне магазина,
