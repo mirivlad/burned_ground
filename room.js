@@ -6,7 +6,7 @@
 const crypto = require('crypto');
 
 const {
-  MAP_WIDTH, PHYSICS, GAME, ECONOMY, ROOM, CHAT, SETTINGS_LIMITS, PALETTE
+  MAP_WIDTH, PHYSICS, GAME, ECONOMY, ROOM, CHAT, SETTINGS_LIMITS, PALETTE, BOT
 } = require('./shared/constants');
 const { getWeapon, BASE_WEAPON_ID } = require('./shared/weapons');
 const { getItem } = require('./shared/items');
@@ -79,7 +79,9 @@ class Room {
     this.lastShooterId = null;         // автор текущего выстрела (для урона от падений)
     this.currentPlayerIndex = 0;
     this.turnStartTime = 0;
-    this.timers = { turn: null, resolve: null, round: null, match: null, bot: null };
+    this.shopOpen = false;
+    this.shopClosesAt = 0;
+    this.timers = { turn: null, resolve: null, round: null, match: null, bot: null, shop: null };
   }
 
   // ============================================
@@ -90,6 +92,7 @@ class Room {
     this.config = {
       rounds: this.settings.rounds,
       turnMs: this.settings.turnSec * 1000,
+      initialShopMs: this.baseConfig.initialShopMs,
       reconnectMs: this.baseConfig.reconnectMs
     };
   }
@@ -272,6 +275,7 @@ class Room {
       settings: this.publicSettings(),
       round: this.round,
       maxRounds: this.config.rounds,
+      shop: this.shopState(),
       slots: this.slots.map(s => ({
         kind: s.kind,
         difficulty: s.difficulty || null,
@@ -901,7 +905,7 @@ class Room {
     this.emitRoomState();
 
     setTimeout(() => {
-      if (this.phase === 'playing' && !this.destroyed) this.startNewRound();
+      if (this.phase === 'playing' && !this.destroyed) this.startNewRound({ openShop: true });
     }, 2000);
   }
 
@@ -909,7 +913,7 @@ class Room {
   // РАУНДЫ И ХОДЫ
   // ============================================
 
-  startNewRound() {
+  startNewRound({ openShop = false } = {}) {
     this.round++;
     this.terrainSeed = Math.floor(Math.random() * 1000000);
     this.terrain = generateTerrain(this.terrainSeed);
@@ -951,7 +955,11 @@ class Room {
     });
 
     this.currentPlayerIndex = this.round % ids.length;
-    this.startTurn();
+    if (openShop) {
+      this.openShopWindow(this.config.initialShopMs, () => this.startTurn());
+    } else {
+      this.startTurn();
+    }
   }
 
   ableToPlay(p) {
@@ -985,6 +993,7 @@ class Room {
       return;
     }
 
+    this.closeShopWindow();
     this.turnPhase = 'aiming';
     this.turnStartTime = Date.now();
     const playerId = order[this.currentPlayerIndex];
@@ -1063,6 +1072,8 @@ class Room {
       canEditSlots: !isLast
     });
 
+    if (!isLast) this.openShopWindow(GAME.interRoundTime);
+
     this.setTimer('round', () => {
       if (this.destroyed) return;
       if (this.phase !== 'interRound') return;
@@ -1074,6 +1085,7 @@ class Room {
           this.endMatch();
           return;
         }
+        this.closeShopWindow();
         this.phase = 'playing';
         this.startNewRound();
       } else {
@@ -1179,13 +1191,6 @@ class Room {
         console.error(`Комната ${this.id}: ошибка ИИ (${bot.name}):`, e);
         this.endTurn();
         return;
-      }
-
-      const weapon = getWeapon(shot.weaponId);
-      if (weapon && !weapon.infinite && !(bot.inventory[shot.weaponId] > 0) && bot.money >= weapon.price) {
-        bot.money -= weapon.price;
-        bot.inventory[shot.weaponId] = 1;
-        this.emit('money_update', { playerId: bot.id, amount: -weapon.price, reason: `buy_${shot.weaponId}` });
       }
 
       this.handleFire(playerId, shot);
@@ -1457,7 +1462,6 @@ class Room {
           terrainDiff = -applyDirtBall(this.terrain, ix, iy, weapon.radius);
         } else if (weapon.effect !== 'smoke') {
           terrainDiff = applyExplosion(this.terrain, ix, iy, weapon.radius);
-          this.addMoney(playerId, terrainDiff * ECONOMY.perTerrainPixel, 'terrain');
         }
 
         this.emit('explosion', {
@@ -1592,6 +1596,52 @@ class Room {
   // ПОКУПКИ / ВЫБОР ОРУЖИЯ
   // ============================================
 
+  shopState() {
+    return {
+      open: this.shopOpen,
+      closesAt: this.shopClosesAt,
+      round: this.round
+    };
+  }
+
+  openShopWindow(durationMs, onClose = null) {
+    this.clearTimer('shop');
+    this.shopOpen = true;
+    this.shopClosesAt = Date.now() + Math.max(0, durationMs);
+    this.stockBotsForShop();
+    this.emit('shop_state', this.shopState());
+    this.setTimer('shop', () => {
+      this.closeShopWindow();
+      if (onClose) onClose();
+    }, durationMs);
+  }
+
+  closeShopWindow() {
+    if (!this.shopOpen) return;
+    this.clearTimer('shop');
+    this.shopOpen = false;
+    this.shopClosesAt = 0;
+    this.emit('shop_state', this.shopState());
+  }
+
+  stockBotsForShop() {
+    const arsenal = ['deaths_head', 'nuke', 'baby_nuke', 'heavy_shot', 'missile'];
+    for (const bot of Object.values(this.players)) {
+      if (!bot.isBot || !bot.isAlive) continue;
+      const threshold = BOT.buyThreshold[bot.difficulty] || Infinity;
+      const nukeThreshold = BOT.nukeThreshold[bot.difficulty] || Infinity;
+      const weaponId = arsenal.find(id => {
+        const weapon = getWeapon(id);
+        const minMoney = id === 'deaths_head' ? nukeThreshold * 2.5
+          : id === 'nuke' ? nukeThreshold
+            : id === 'baby_nuke' ? nukeThreshold * 0.8
+              : threshold;
+        return weapon && bot.money >= minMoney && bot.money >= weapon.price && !(bot.inventory[id] > 0);
+      });
+      if (weaponId) this.buyWeapon(bot.id, weaponId);
+    }
+  }
+
   /** Единая рассылка инвентаря: снаряды, снаряжение и щит */
   sendInventory(playerId) {
     const p = this.players[playerId];
@@ -1610,7 +1660,10 @@ class Room {
     const p = this.players[playerId];
     const item = getItem(itemId);
     if (!p || !item) return;
-    if (this.phase !== 'playing' && this.phase !== 'interRound') return;
+    if (!this.shopOpen) {
+      this.emitTo(playerId, 'error', { message: 'Магазин доступен только перед первым ходом раунда' });
+      return;
+    }
     if (item.price > p.money) {
       this.emitTo(playerId, 'error', { message: 'Не хватает денег' });
       return;
@@ -1684,8 +1737,14 @@ class Room {
     const p = this.players[playerId];
     const weapon = getWeapon(weaponId);
     if (!p || !weapon || weapon.infinite) return;
-    if (this.phase !== 'playing' && this.phase !== 'interRound') return;
-    if (weapon.price > p.money) return;
+    if (!this.shopOpen) {
+      this.emitTo(playerId, 'error', { message: 'Магазин доступен только перед первым ходом раунда' });
+      return;
+    }
+    if (weapon.price > p.money) {
+      this.emitTo(playerId, 'error', { message: 'Не хватает денег' });
+      return;
+    }
 
     p.money -= weapon.price;
     // Некоторые снаряды продаются пачками (Smoke Tracer)
@@ -1730,6 +1789,7 @@ class Room {
       tanks: this.tanks,
       wind: this.wind,
       currentPlayerId: currentId,
+      shop: this.shopState(),
       timeRemaining: this.timers.turn && this.turnPhase === 'aiming'
         ? Math.max(0, this.config.turnMs - (Date.now() - this.turnStartTime))
         : 0

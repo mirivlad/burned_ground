@@ -11,6 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { io } = require('socket.io-client');
+const { GAME } = require('../shared/constants');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = Number(process.env.BG_TEST_PORT || 4100);
@@ -23,6 +24,19 @@ const sockets = [];
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const once = (sock, event, ms = 5000) => Promise.race([
   new Promise(r => sock.once(event, r)),
+  wait(ms).then(() => null)
+]);
+
+const eventWhen = (sock, event, pred, ms = 5000) => Promise.race([
+  new Promise(r => {
+    const handler = (data) => {
+      if (pred(data)) {
+        sock.off(event, handler);
+        r(data);
+      }
+    };
+    sock.on(event, handler);
+  }),
   wait(ms).then(() => null)
 ]);
 
@@ -45,7 +59,14 @@ async function connect() {
 test.before(async () => {
   server = spawn('node', ['server.js'], {
     cwd: ROOT,
-    env: { ...process.env, PORT: String(PORT), BG_DATA_DIR: DATA_DIR, BG_ROUNDS: '1', BG_TURN_MS: '30000' },
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      BG_DATA_DIR: DATA_DIR,
+      BG_ROUNDS: '1',
+      BG_TURN_MS: '30000',
+      BG_INITIAL_SHOP_MS: '3000'
+    },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   server.stderr.on('data', d => process.stderr.write(`[server] ${d}`));
@@ -201,6 +222,46 @@ test('чат доходит до всех, спам режется, постор
   assert.equal(received.length, beforeOutsider, 'посторонний в чужой чат не пишет');
 });
 
+test('магазин открыт перед первым ходом и сервер закрывает его до выстрела', async () => {
+  assert.equal(GAME.initialShopTime, 30000, 'первый магазин длится 30 секунд по умолчанию');
+
+  const host = await connect();
+  host.emit('create_room', { playerName: 'Кладовщик' });
+  const created = await once(host, 'room_created');
+  const myId = created.playerId;
+
+  host.emit('set_settings', { startMoney: 1000, rounds: 1 });
+  await wait(200);
+  host.emit('add_slot', { kind: 'bot', difficulty: 'easy' });
+  await wait(200);
+  host.emit('launch');
+  await wait(150);
+
+  const shopOpened = once(host, 'shop_state', 12000);
+  const shopClosed = eventWhen(host, 'shop_state', d => !d.open, 12000);
+  const firstTurn = once(host, 'turn_start', 12000);
+  host.emit('start_match');
+
+  const opened = await shopOpened;
+  assert.ok(opened && opened.open, 'сервер должен открыть магазин перед первым ходом');
+  assert.equal(opened.round, 1);
+  assert.ok(opened.closesAt > Date.now(), 'клиент получает абсолютный срок закрытия');
+
+  const inventoryUpdate = once(host, 'inventory_update');
+  host.emit('buy_weapon', { weaponId: 'missile' });
+  const bought = await inventoryUpdate;
+  assert.equal(bought.playerId, myId);
+  assert.equal(bought.inventory.missile, 2, 'покупка в открытом окне проходит');
+
+  const closed = await shopClosed;
+  assert.ok(closed && !closed.open, 'магазин закрывается до первого хода');
+  assert.ok(await firstTurn, 'после закрытия начинается ход');
+
+  const denied = once(host, 'error', 3000);
+  host.emit('buy_weapon', { weaponId: 'heavy_shot' });
+  assert.match((await denied).message, /магазин/i, 'после первого хода покупка отклоняется сервером');
+});
+
 test('щит поглощает урон, снаряжение применяется только в свой ход', async () => {
   const host = await connect();
   host.emit('create_room', { playerName: 'Танкист' });
@@ -250,13 +311,18 @@ test('щит поглощает урон, снаряжение применяе�
 
   // Нюка под ноги: щит обязан принять удар и разрушиться
   const hits = [];
+  const earnedReasons = [];
   host.on('shield_hit', (h) => hits.push(h));
+  host.on('money_update', (d) => {
+    if (d.playerId === myId && d.amount > 0) earnedReasons.push(d.reason);
+  });
   host.emit('fire', { angle: 90, power: 0, weaponId: 'nuke' });
   await wait(5000);
 
   assert.ok(hits.length > 0, 'щит должен принять удар');
   assert.ok(hits.some(h => h.absorbed > 0));
   assert.ok(hits.some(h => h.broken), 'нюка в упор пробивает щит');
+  assert.ok(!earnedReasons.includes('terrain'), 'разрушение грунта не приносит денег');
 });
 
 test('выход хоста не заканчивает матч, пока живы другие игроки', async () => {

@@ -41,6 +41,7 @@
     maxPlayers: 4,                   // deprecated: рамка на слот ниже
     roundsInMatch: 5,
     turnTimeLimit: 60000,            // ровно 1 минута на выстрел
+    initialShopTime: 30000,          // 30 секунд магазина перед первым ходом матча
     roundPauseTime: 8000,
     interRoundTime: 20000,           // пауза между раундами: хост меняет слоты ботов
     startingMoney: 500,
@@ -50,7 +51,6 @@
 
   // Экономика: за что и сколько платят (единый источник для сервера и README)
   const ECONOMY = {
-    perTerrainPixel: 1,              // $ за пиксель уничтоженного грунта
     perDamageHp: 5,                  // $ за единицу нанесенного урона
     perKill: 100                     // $ за уничтоженный танк
   };

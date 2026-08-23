@@ -95,18 +95,15 @@ function decideShot({ difficulty, heights, wind, selfTank, selfHp, enemyTanks, m
     Math.round(solution.power + (Math.random() * 2 - 1) * noise.power)
   ));
 
-  // Выбор оружия: сначала то, что уже есть в трюме, иначе покупка по деньгам.
-  // Порядок — от тяжелого к легкому, дорогое доступно только сильным ботам.
+  // Выбор оружия: покупки происходят только в серверном окне магазина,
+  // поэтому во время хода бот выбирает исключительно то, что уже есть в трюме.
   const has = (id) => (inventory[id] || 0) > 0;
-  const nukeTh = cfg.nukeThreshold[difficulty];
-  const buyTh = cfg.buyThreshold[difficulty];
-
   const arsenal = [
-    { id: 'deaths_head', buyFrom: nukeTh * 2.5 },
-    { id: 'nuke',        buyFrom: nukeTh },
-    { id: 'baby_nuke',   buyFrom: nukeTh * 0.8 },
-    { id: 'heavy_shot',  buyFrom: buyTh },
-    { id: 'missile',     buyFrom: buyTh }
+    { id: 'deaths_head' },
+    { id: 'nuke' },
+    { id: 'baby_nuke' },
+    { id: 'heavy_shot' },
+    { id: 'missile' }
   ];
 
   let weaponId = BASE_WEAPON_ID;
@@ -114,12 +111,6 @@ function decideShot({ difficulty, heights, wind, selfTank, selfHp, enemyTanks, m
   const owned = arsenal.find(w => has(w.id));
   if (owned) {
     weaponId = owned.id;
-  } else {
-    const affordable = arsenal.find(w => {
-      const weapon = WEAPONS[w.id];
-      return weapon && money >= w.buyFrom && money >= weapon.price;
-    });
-    if (affordable) weaponId = affordable.id;
   }
 
   // Не стреляем тяжелым, если взрыв заденет себя (иначе самоубийство)

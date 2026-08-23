@@ -32,6 +32,7 @@ const auth = require('./db');
 const CONFIG = {
   rounds: process.env.BG_ROUNDS ? parseInt(process.env.BG_ROUNDS, 10) : GAME.roundsInMatch,
   turnMs: process.env.BG_TURN_MS ? parseInt(process.env.BG_TURN_MS, 10) : GAME.turnTimeLimit,
+  initialShopMs: process.env.BG_INITIAL_SHOP_MS ? parseInt(process.env.BG_INITIAL_SHOP_MS, 10) : GAME.initialShopTime,
   reconnectMs: process.env.BG_RECONNECT_MS ? parseInt(process.env.BG_RECONNECT_MS, 10) : GAME.reconnectWindowMs
 };
 
