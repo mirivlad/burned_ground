@@ -5,7 +5,7 @@
 This change closes three related gameplay contracts:
 
 1. A projectile whose path reaches a live tank must stop at the first contact point. A visible direct hit must therefore use distance zero and full base damage.
-2. The existing 30-second pre-round shop remains available to every player. During the first turn of each round, the shop then remains available only to that turn's current player, until they fire or their turn ends.
+2. The existing 30-second pre-match shop remains available to every player. In every round, each player then receives shop access during that player's own first turn, until they fire or their turn ends. There are no common inter-round shop windows.
 3. A player's own explosion may damage or kill that player, but self-damage and self-kills never award money or kills.
 
 Inventory remains available at all times. No weapon balance values change.
@@ -46,15 +46,17 @@ The server remains authoritative. Ordinary `shot` events include the resolved tr
 
 The server shop state gains an optional eligible player ID:
 
-- `null`: every active player may buy during the existing common window (30 seconds before round one, or the existing inter-round interval before later rounds);
-- a player ID: only that player may buy during the first turn;
+- `null`: every active player may buy during the existing 30-second pre-match window;
+- a player ID: only that player may buy during that player's first turn of the current round;
 - closed: nobody may buy.
 
-At the start of a round, a counter records that no turns have started. After the common shop closes, the first turn begins and immediately opens a player-scoped shop until that turn's deadline. The scoped shop closes when the player fires, times out, disconnects, dies, or otherwise ends the turn. Later turns never reopen it.
+At the start of every round, the server resets a set of players whose first turn has started. Whenever a playable turn starts for a player absent from that set, the server marks it consumed and opens a player-scoped shop until that turn's deadline. That player may spend the shared turn timer on aiming, buying, or buying and then firing in any order that ends with the shot. The scoped shop closes when the player fires, times out, disconnects, dies, or otherwise ends the turn. Later turns for the same player in that round do not reopen it.
+
+The existing common inter-round shop is removed. Money earned in a completed round can be spent when each player receives their first turn in the following round. A disconnected player is marked as having used the opportunity only when an actual playable turn starts for that player.
 
 The client shows the shop button and countdown only when the local player is eligible. The server independently enforces eligibility for both weapons and items, so hidden UI cannot be bypassed with a socket message. Spectators remain ineligible.
 
-Bots continue stocking during the common shop window. Opening the player-scoped first-turn shop does not run bot purchasing a second time.
+Bots stock once when their first turn in a round starts, before choosing a shot. Opening the player-scoped shop for a human does not trigger purchases for other bots.
 
 ## Self-Damage and Rewards
 
@@ -88,9 +90,11 @@ Automated tests must prove:
 - a near miss retains radial falloff;
 - the shooter is not hit by direct collision at launch but can receive blast damage;
 - self-damage reduces shield/HP and awards no damage or kill money;
-- the common shop remains open for 30 seconds for all players;
-- during the first turn only the current player can purchase;
-- firing or ending that turn closes the shop, and later turns cannot purchase;
+- the common pre-match shop remains open for 30 seconds for all players;
+- each player can purchase during that player's first turn in every round;
+- other players cannot purchase during the scoped window;
+- firing or ending that turn closes the shop, and later turns by that player in the round cannot purchase;
+- no common shop opens between rounds;
 - the client uses the server trajectory and hides the shop for ineligible players.
 
 After unit and integration tests, build and run the Docker image, play a local bot match, verify the direct-hit HP result and shop timeline in the browser, then push and confirm the GHCR workflow and pulled image.
