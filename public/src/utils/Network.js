@@ -126,7 +126,7 @@ class Network {
     });
 
     [
-      'room_launched', 'host_changed', 'inter_round', 'special_update',
+      'room_launched', 'host_changed', 'inter_round', 'special_update', 'shop_state',
       'chat_message', 'chat_history',
       'shield_hit', 'shield_up', 'parachute_used', 'item_used',
       'match_start', 'round_start', 'turn_start', 'turn_timeout',
