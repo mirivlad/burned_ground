@@ -15,7 +15,7 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 
 # Код игры
-COPY server.js bot.js room.js db.js ./
+COPY package.json server.js bot.js room.js db.js ./
 COPY shared ./shared
 COPY public ./public
 
