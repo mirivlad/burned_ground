@@ -6,6 +6,7 @@ services:
       - "3000:3000"
     environment:
       - PORT=3000
+      - BG_TRUST_PROXY=${BG_TRUST_PROXY:-0}
     volumes:
       - burned-ground-data:/app/data
     restart: unless-stopped
